@@ -137,7 +137,7 @@ describe.skipIf(!hasSupabaseEnv)(
     });
 
     test.skipIf(!SUPABASE_ANON_KEY)(
-      "anon-key direct table access is denied by RLS and privileges",
+      "anon-key direct table and RPC access is denied by RLS and privileges",
       async () => {
         const anon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
           auth: { persistSession: false },
@@ -150,6 +150,59 @@ describe.skipIf(!hasSupabaseEnv)(
           "ai_budget",
         ]) {
           const { error } = await anon.from(table).select("*").limit(1);
+          expect(error).not.toBeNull();
+        }
+
+        const dummyUuid = "00000000-0000-4000-8000-000000000000";
+        const rpcs: Array<[string, Record<string, unknown>]> = [
+          ["get_document", { p_session_id: dummyUuid, p_doc_id: dummyUuid }],
+          [
+            "create_document",
+            {
+              p_session_id: dummyUuid,
+              p_name: "a.pdf",
+              p_file_hash: "a".repeat(64),
+              p_doc_type: "prescription",
+              p_language: "en",
+              p_evidence: [],
+              p_events: [],
+            },
+          ],
+          ["claim_stage", { p_session_id: dummyUuid, p_doc_id: dummyUuid, p_expected_version: 1 }],
+          [
+            "commit_stage",
+            {
+              p_session_id: dummyUuid,
+              p_doc_id: dummyUuid,
+              p_lease_id: dummyUuid,
+              p_expected_version: 1,
+              p_next_stage: "extracted",
+              p_candidate: {},
+              p_verified: null,
+              p_summary: null,
+              p_events: [],
+            },
+          ],
+          [
+            "fail_stage",
+            {
+              p_session_id: dummyUuid,
+              p_doc_id: dummyUuid,
+              p_lease_id: dummyUuid,
+              p_expected_version: 1,
+              p_error: {},
+              p_terminal: false,
+            },
+          ],
+          ["claim_chat", { p_session_id: dummyUuid, p_doc_id: dummyUuid, p_request_id: dummyUuid, p_question: "hi" }],
+          ["commit_chat", { p_session_id: dummyUuid, p_doc_id: dummyUuid, p_request_id: dummyUuid, p_lease_id: dummyUuid, p_answer: {} }],
+          ["release_chat", { p_session_id: dummyUuid, p_doc_id: dummyUuid, p_request_id: dummyUuid, p_lease_id: dummyUuid, p_error: {} }],
+          ["reserve_ai_call", { p_limit: 1 }],
+          ["cleanup_expired", { p_limit: 1 }],
+        ];
+
+        for (const [fn, args] of rpcs) {
+          const { error } = await anon.rpc(fn, args);
           expect(error).not.toBeNull();
         }
       },

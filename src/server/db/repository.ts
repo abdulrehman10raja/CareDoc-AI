@@ -19,8 +19,7 @@ import {
 } from "./mapper";
 
 const SESSION_TTL_MS = 3600 * 1000;
-const CLEANUP_THROTTLE_MS = 60 * 1000;
-let lastCleanupAt = 0;
+const CLEANUP_TIMEOUT_MS = 500;
 
 const ClaimStagePayload = z.object({
   leaseId: z.uuid(),
@@ -52,14 +51,21 @@ export async function cleanupExpired(
   return typeof data === "number" ? data : 0;
 }
 
-async function opportunisticCleanup(env: NodeJS.ProcessEnv): Promise<void> {
-  const now = Date.now();
-  if (now - lastCleanupAt < CLEANUP_THROTTLE_MS) return;
-  lastCleanupAt = now;
+async function bestEffortCleanup(env: NodeJS.ProcessEnv): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    await cleanupExpired(50, env);
+    await Promise.race([
+      cleanupExpired(50, env),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, CLEANUP_TIMEOUT_MS);
+      }),
+    ]);
   } catch {
-    // Best-effort opportunistic cleanup must not block session creation.
+    // Best-effort cleanup must not block or fail session creation.
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
   }
 }
 
@@ -97,7 +103,7 @@ export function createRepository(
         throw mapRpcError(error);
       }
 
-      void opportunisticCleanup(env);
+      await bestEffortCleanup(env);
       return { token, expiresAt };
     },
 

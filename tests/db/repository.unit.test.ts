@@ -101,17 +101,32 @@ describe("DbFault and mapRpcError", () => {
     expect(fault.code).toBe("INTERNAL_ERROR");
   });
 
-  test("maps Postgres and network errors to DB_UNAVAILABLE without leaking messages", () => {
-    const pgError = {
-      message: 'permission denied for table "sessions" at secret_host',
-      code: "42501",
-    };
-    const fault = mapRpcError(pgError);
-    expect(fault).toBeInstanceOf(DbFault);
-    expect(fault.code).toBe("DB_UNAVAILABLE");
-    expect(fault.message).toBe("DB_UNAVAILABLE");
-    expect(fault.message).not.toContain("sessions");
-    expect(fault.message).not.toContain("secret_host");
+  test("maps constraint, validation, and PostgREST schema errors to INTERNAL_ERROR without leaking messages", () => {
+    for (const code of ["22P02", "23505", "23514", "42501", "PGRST116", "PGRST202"]) {
+      const fault = mapRpcError({
+        message: `sensitive detail for ${code}`,
+        code,
+      });
+      expect(fault).toBeInstanceOf(DbFault);
+      expect(fault.code).toBe("INTERNAL_ERROR");
+      expect(fault.message).toBe("INTERNAL_ERROR");
+      expect(fault.message).not.toContain("sensitive");
+    }
+  });
+
+  test("maps connection and timeout errors to DB_UNAVAILABLE without leaking messages", () => {
+    for (const err of [
+      { message: "connection failure at secret_host", code: "08006" },
+      { message: "canceling statement due to statement timeout", code: "57014" },
+      { message: "connect ETIMEDOUT 10.0.0.1:5432", code: "ETIMEDOUT" },
+      new TypeError("fetch failed: secret_host"),
+    ]) {
+      const fault = mapRpcError(err);
+      expect(fault).toBeInstanceOf(DbFault);
+      expect(fault.code).toBe("DB_UNAVAILABLE");
+      expect(fault.message).toBe("DB_UNAVAILABLE");
+      expect(fault.message).not.toContain("secret_host");
+    }
   });
 });
 
