@@ -1,0 +1,16 @@
+-- ============================================================================
+-- ROLLBACK SCRIPT FOR 002_rpc.sql
+-- Do NOT run automatically or against shared/demo databases without approval.
+-- ============================================================================
+
+-- drop function if exists public.cleanup_expired(integer);
+-- drop function if exists public.reserve_ai_call(integer);
+-- drop function if exists public.release_chat(uuid, uuid, uuid, uuid, jsonb);
+-- drop function if exists public.commit_chat(uuid, uuid, uuid, uuid, jsonb);
+-- drop function if exists public.claim_chat(uuid, uuid, uuid, text);
+-- drop function if exists public.fail_stage(uuid, uuid, uuid, integer, jsonb, boolean);
+-- drop function if exists public.commit_stage(uuid, uuid, uuid, integer, text, jsonb, jsonb, jsonb, jsonb);
+-- drop function if exists public.claim_stage(uuid, uuid, integer);
+-- drop function if exists public.create_document(uuid, text, text, text, text, jsonb, jsonb);
+-- drop function if exists public.get_document(uuid, uuid);
+-- drop function if exists public._build_doc_payload(uuid);
