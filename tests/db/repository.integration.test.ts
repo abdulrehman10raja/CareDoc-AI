@@ -81,16 +81,7 @@ const syntheticSummary: Summary = {
   otherCare: [],
 };
 
-const parseEvents: StageEvent[] = [
-  {
-    id: randomUUID(),
-    stage: "parse",
-    state: "completed",
-    at: new Date().toISOString(),
-    message: "parse completed",
-    elapsedMs: 50,
-  },
-];
+const testRunId = randomUUID().slice(0, 8);
 
 describe.skipIf(!hasSupabaseEnv)(
   "Supabase repository integration tests (requires dedicated test project)",
@@ -119,16 +110,26 @@ describe.skipIf(!hasSupabaseEnv)(
     }
 
     async function newParsedDoc(sessionId: string) {
+      const events: StageEvent[] = [
+        {
+          id: randomUUID(),
+          stage: "parse",
+          state: "completed",
+          at: new Date().toISOString(),
+          message: "parse completed",
+          elapsedMs: 50,
+        },
+      ];
       return repo.createDocument(
         sessionId,
         {
-          name: "riverside.pdf",
+          name: `test-${testRunId}-riverside.pdf`,
           fileHash: "f50df2953ca0d9da62062c554dd62ca5b420054b2024c27c88d1a63dc0f9a957",
           type: "discharge_summary",
           language: "en",
         },
         syntheticEvidence,
-        parseEvents,
+        events,
       );
     }
 
@@ -223,10 +224,14 @@ describe.skipIf(!hasSupabaseEnv)(
       const s1 = await newSession();
       const doc = await newParsedDoc(s1.id);
 
-      await admin!
+      const { error: expireErr } = await admin!
         .from("sessions")
-        .update({ expires_at: new Date(Date.now() - 60_000).toISOString() })
+        .update({
+          created_at: new Date(Date.now() - 3_660_000).toISOString(),
+          expires_at: new Date(Date.now() - 60_000).toISOString(),
+        })
         .eq("id", s1.id);
+      expect(expireErr).toBeNull();
 
       await expect(repo.getSession(s1.token)).resolves.toBeNull();
       await expect(repo.getDocument(s1.id, doc.id)).resolves.toBeNull();
@@ -335,9 +340,15 @@ describe.skipIf(!hasSupabaseEnv)(
       ).rejects.toMatchObject({ code: "NOT_FOUND" });
     });
 
-    test("chat idempotency, changed-text rejection, and 21st question limit", async () => {
-      const s1 = await newSession();
-      const doc = await newParsedDoc(s1.id);
+    test(
+      "chat only when ready, idempotency, changed-text rejection, and 21st question limit",
+      async () => {
+        const s1 = await newSession();
+        const doc = await newParsedDoc(s1.id);
+
+        await expect(
+          repo.claimChat(s1.id, doc.id, randomUUID(), "Too early"),
+        ).rejects.toMatchObject({ code: "NOT_READY" });
 
       const c1 = await repo.claimStage(s1.id, doc.id, 1);
       await repo.commitStage(
@@ -403,7 +414,9 @@ describe.skipIf(!hasSupabaseEnv)(
       await expect(
         repo.claimChat(s1.id, doc.id, randomUUID(), "Question 21"),
       ).rejects.toMatchObject({ code: "RATE_LIMIT" });
-    });
+    },
+    30_000,
+    );
 
     test("daily budget cap holds under concurrent reservations", async () => {
       const today = new Date().toISOString().slice(0, 10);
@@ -426,15 +439,45 @@ describe.skipIf(!hasSupabaseEnv)(
       const active = await newSession();
       const expired = await newSession();
 
-      await admin!
+      const { error: expireErr } = await admin!
         .from("sessions")
-        .update({ expires_at: new Date(Date.now() - 60_000).toISOString() })
+        .update({
+          created_at: new Date(Date.now() - 3_660_000).toISOString(),
+          expires_at: new Date(Date.now() - 60_000).toISOString(),
+        })
         .eq("id", expired.id);
+      expect(expireErr).toBeNull();
 
       const deletedCount = await cleanupExpired(50, process.env);
       expect(deletedCount).toBeGreaterThanOrEqual(1);
       await expect(repo.getSession(expired.token)).resolves.toBeNull();
       await expect(repo.getSession(active.token)).resolves.not.toBeNull();
+    });
+
+    test("wrong or missing service key gives clean DbFault without leaking secrets", async () => {
+      const missingRepo = createRepository({ NODE_ENV: "test" });
+      await expect(missingRepo.createSession()).rejects.toMatchObject({
+        code: "CONFIG_MISSING",
+      });
+
+      const fakeSecret = "wrong-service-key-sentinel-99999";
+      const badRepo = createRepository({
+        NODE_ENV: "test",
+        SUPABASE_URL,
+        SUPABASE_SERVICE_ROLE_KEY: fakeSecret,
+      });
+
+      await expect(badRepo.ping()).resolves.toBe(false);
+      try {
+        await badRepo.createSession();
+        expect.unreachable("Expected createSession to throw DbFault");
+      } catch (err) {
+        expect(err).toBeInstanceOf(DbFault);
+        const fault = err as DbFault;
+        expect(["INTERNAL_ERROR", "DB_UNAVAILABLE"]).toContain(fault.code);
+        expect(fault.message).not.toContain(fakeSecret);
+        expect(fault.message).not.toContain(SUPABASE_URL);
+      }
     });
   },
 );
