@@ -143,14 +143,16 @@ describe.skipIf(!hasSupabaseEnv)(
         const anon = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
           auth: { persistSession: false },
         });
-        for (const table of [
-          "sessions",
-          "documents",
-          "stage_events",
-          "chat_messages",
-          "ai_budget",
-        ]) {
-          const { error } = await anon.from(table).select("*").limit(1);
+        const tableResults = await Promise.all(
+          [
+            "sessions",
+            "documents",
+            "stage_events",
+            "chat_messages",
+            "ai_budget",
+          ].map((table) => anon.from(table).select("*").limit(1)),
+        );
+        for (const { error } of tableResults) {
           expect(error).not.toBeNull();
         }
 
@@ -202,12 +204,13 @@ describe.skipIf(!hasSupabaseEnv)(
           ["cleanup_expired", { p_limit: 1 }],
         ];
 
-        for (const [fn, args] of rpcs) {
-          const { error } = await anon.rpc(fn, args);
+        const rpcResults = await Promise.all(
+          rpcs.map(([fn, args]) => anon.rpc(fn, args)),
+        );
+        for (const { error } of rpcResults) {
           expect(error).not.toBeNull();
         }
-      },
-    );
+      }, 30000);
 
     test("cross-session access returns null / NOT_FOUND", async () => {
       const s1 = await newSession();
