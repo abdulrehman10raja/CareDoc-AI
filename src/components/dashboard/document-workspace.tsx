@@ -1,0 +1,118 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, ArrowUpRight, FileText, Loader2, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { z } from "zod";
+import { DocView, type Claim, type DocView as Document } from "@/contracts";
+import { EvidenceDrawer } from "@/components/evidence/EvidenceDrawer";
+import { StageTimeline } from "@/components/stages/StageTimeline";
+import { DocumentChat } from "@/components/chat/document-chat";
+import { json, request, RequestError } from "@/lib/caredoc-client";
+
+const sections = [["overview", "Overview"], ["followUps", "Follow-up"], ["precautions", "Precautions"], ["otherCare", "Other care"]] as const;
+const fields = [["dosage", "Dose"], ["frequency", "Schedule"], ["duration", "Duration"]] as const;
+
+function ClaimValue({ claim, open }: { claim: Claim; open: (ids: string[]) => void }) {
+  return (
+    <div className="claim">
+      <span className={claim.status === "uncertain" ? "review" : undefined}>{claim.status === "source_matched" ? claim.simplified ?? claim.value : claim.status === "uncertain" ? "Needs review" : "Not stated"}</span>
+      {claim.reason && <small>{claim.reason}</small>}
+      {claim.evidenceIds.length > 0 && <button className="text-button citation" type="button" onClick={() => open(claim.evidenceIds)}>View source <ArrowUpRight size={14} /></button>}
+    </div>
+  );
+}
+
+export function DocumentWorkspace({ id }: { id: string }) {
+  const router = useRouter();
+  const [doc, setDoc] = useState<Document | null>(null);
+  const [problem, setProblem] = useState<{ message: string; retry: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [resetting, setResetting] = useState(false);
+  const [active, setActive] = useState(true);
+  const [source, setSource] = useState<string[]>([]);
+  const stop = useRef<AbortController | null>(null);
+  const url = `/api/documents/${id}`;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    stop.current = controller;
+    const { signal } = controller;
+    const read = () => request(url, DocView, { signal });
+    async function process() {
+      setActive(true);
+      setProblem(null);
+      try {
+        let next = await read();
+        for (let steps = 0; steps < 75 && !signal.aborted; steps++) {
+          setDoc(next);
+          if (next.stage === "ready" || next.stage === "failed") return;
+          try {
+            if (!next.busy) {
+              next = await request(`${url}/advance`, DocView, { ...json({ expectedVersion: next.version }), signal });
+              continue;
+            }
+          } catch (error) {
+            if (!(error instanceof RequestError) || !["BUSY", "VERSION_CONFLICT"].includes(error.detail.code)) {
+              if (!signal.aborted) {
+                try { setDoc(await read()); } catch { /* Retain the original failure. */ }
+              }
+              throw error;
+            }
+          }
+          await new Promise((resolve) => setTimeout(resolve, 1100));
+          if (signal.aborted) return;
+          next = await read();
+        }
+        if (!signal.aborted) {
+          setDoc(next);
+          setProblem({ message: "Processing is still in progress. Check the document again.", retry: true });
+        }
+      } catch (error) {
+        if (signal.aborted) return;
+        setProblem({ message: error instanceof Error ? error.message : "Could not open this document.", retry: error instanceof RequestError && error.detail.retryable });
+      } finally { if (!signal.aborted) setActive(false); }
+    }
+    void process();
+    return () => controller.abort();
+  }, [url, attempt]);
+
+  async function reset() {
+    if (resetting) return;
+    setResetting(true);
+    stop.current?.abort();
+    try {
+      await request("/api/session", z.object({ deleted: z.literal(true) }), { method: "DELETE" });
+      router.replace("/upload");
+    } catch (error) {
+      setProblem({ message: error instanceof Error ? error.message : "Could not reset the session.", retry: true });
+      setResetting(false);
+      setActive(false);
+    }
+  }
+
+  const checkAgain = () => setAttempt((value) => value + 1);
+  return (
+    <main id="main" className="shell workspace">
+      <div className="workspace-top"><Link className="back-link" href="/"><ArrowLeft size={17} /> Home</Link><button className="button secondary" type="button" onClick={reset} disabled={resetting}><RotateCcw size={16} />{resetting ? "Resetting…" : "Reset session"}</button></div>
+      <div className="page-heading"><div className="workspace-type"><FileText size={16} /> DOCUMENT WORKSPACE</div><h1>{doc?.stage === "ready" ? "Document summary" : "Document analysis"}</h1>{doc && <p>{doc.name}</p>}</div>
+      {!doc && !problem && <p role="status" className="inline-status"><Loader2 size={18} className="spin" /> Opening your document…</p>}
+      {problem && <div className="alert" role="alert"><p>{problem.message}</p>{problem.retry && !active && <button type="button" className="button secondary" onClick={checkAgain}>Retry</button>}</div>}
+      {doc && <div className="panel timeline-panel"><StageTimeline events={doc.events} stage={doc.stage} busy={doc.busy} error={doc.error} />{active && doc.stage !== "ready" && doc.stage !== "failed" && <p className="inline-status" role="status"><Loader2 size={16} className="spin" /> Checking the next analysis step…</p>}</div>}
+      {doc?.summary && !resetting && (
+        <div className="workspace-grid">
+          <div className="summary-column">
+            <p className="fine-print">Source matched means the text supports the detail. Use this fictional demo for document explanation only.</p>
+            <section className="panel summary-panel"><h2>Medications</h2>{!doc.summary.medications.length && <p>No medications were extracted.</p>}
+              <div className="med-grid">{doc.summary.medications.map((med) => <article key={med.id} className="med-card"><h3><ClaimValue claim={med.name} open={setSource} /></h3><dl>{fields.map(([field, label]) => <div key={field}><dt>{label}</dt><dd><ClaimValue claim={med[field]} open={setSource} /></dd></div>)}</dl></article>)}</div>
+            </section>
+            {sections.map(([key, label]) => <section className="panel summary-panel" key={key}><h2>{label}</h2>{doc.summary![key].length ? <ul className="claim-list">{doc.summary![key].map((claim) => <li key={claim.id}><ClaimValue claim={claim} open={setSource} /></li>)}</ul> : <p>No information found in this section.</p>}</section>)}
+          </div>
+          <DocumentChat doc={doc} setDoc={setDoc} open={setSource} />
+        </div>
+      )}
+      {doc && <EvidenceDrawer open={source.length > 0} evidenceIds={source} evidence={doc.evidence} onClose={() => setSource([])} />}
+    </main>
+  );
+}
