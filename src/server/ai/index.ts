@@ -4,11 +4,11 @@ import type { Agents } from "../platform/ports";
 import { correct, extract, verify } from "./agents/analysis";
 import { answer } from "./agents/chat";
 import { simplify } from "./agents/simplifier";
-import { createGeminiProvider, type AgentContext, type ProviderOptions } from "./provider";
+import { createProvider, type AgentContext, type ProviderOptions } from "./provider";
 import { routeSafety } from "./safety/router";
 
 export function createAgents(context: AgentContext, options?: ProviderOptions): Agents {
-  const provider = createGeminiProvider(context, options);
+  const provider = createProvider(context, options);
   return {
     translateSummary: (summary, language) => translateSummary(provider, summary, language),
     normalizeQuestion: (question) => normalizeQuestion(provider, question),
