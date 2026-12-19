@@ -3,7 +3,7 @@
 ## Supabase and Vercel
 
 - Keep the existing Supabase project and its migrations. This upgrade requires no new database migration and no public RLS grants.
-- Set the existing `SUPABASE_ANON_KEY` to the project's anon or publishable key for server-side Supabase Auth. Keep the service role key and Gemini API key server-only.
+- Set the existing `SUPABASE_ANON_KEY` to the project's anon or publishable key for server-side Supabase Auth. Keep the service role key and Groq API key server-only.
 - Add `CAREDOC_ACCOUNT_SESSION_KEY` as a Vercel secret and in local `.env.local`. Generate an independent random value of at least 32 characters, for example using your password manager. Use stable values per environment. Rotation invalidates existing signed-in document sessions, which expire naturally.
 - In Supabase Authentication, enable the Email provider. Configure the Site URL and add exact allowed redirect URLs for approved origins, including `/auth/confirm` and `/auth/confirm?mode=recovery`. For local development use the approved loopback URL and for deployment use the approved HTTPS origin. Keep Supabase's confirmation and recovery templates using the standard ConfirmationURL. Test mail delivery with an approved test mailbox. Links must be opened in the browser that started the request because it holds the PKCE verifier.
 - Configure SMTP as needed for your team. Google OAuth is outside this change.

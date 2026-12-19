@@ -10,7 +10,7 @@ const messages: Record<string, string> = {
   RATE_LIMIT: "The request limit was reached. Please wait before trying again.",
   NOT_FOUND: "This document is unavailable or your session expired. Start a new session.",
   RESET_REQUIRED: "This session already contains a document. Reset it before starting a new one.",
-  DEMO_FILE_ONLY: "This demo accepts the bundled fictional Riverside PDF only.",
+  DEMO_FILE_ONLY: "This file is not approved for the demo. Use the fictional Riverside sample or ask the demo owner to approve your synthetic PDF.",
   FILE_TOO_LARGE: "Choose a PDF that is 3 MB or smaller.",
   NOT_PDF: "Choose a valid PDF file.",
   UNSUPPORTED_PDF: "This PDF could not be read. Use the fictional Riverside sample.",

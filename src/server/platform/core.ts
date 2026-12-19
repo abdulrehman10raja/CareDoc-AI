@@ -30,7 +30,7 @@ const statuses = {
 } as const;
 export type Code = keyof typeof statuses;
 export class Fault extends Error {
-  constructor(readonly code: Code) {
+  constructor(readonly code: Code, readonly retryAfter?: number) {
     super(code);
   }
 }
@@ -68,8 +68,15 @@ export function failure(e: unknown) {
   const error = safeError(e);
   const status = statuses[error.code as Code];
   const response = send({ ok: false, error }, status);
-  if (status === 429 || (status === 503 && error.retryable))
-    response.headers.set("Retry-After", "60");
+  if (error.code === "AI_QUOTA") {
+    // The database reserves calls against the current UTC calendar date.
+    const reset = new Date();
+    reset.setUTCHours(24, 0, 0, 0);
+    response.headers.set("Retry-After", reset.toUTCString());
+  } else if (status === 429 || (status === 503 && error.retryable)) {
+    const seconds = status === 429 && e instanceof Fault ? e.retryAfter : undefined;
+    response.headers.set("Retry-After", String(seconds ?? 60));
+  }
   return response;
 }
 export const sha256 = (data: Uint8Array | string) =>
@@ -199,7 +206,15 @@ export async function upload(r: Request, env: NodeJS.ProcessEnv) {
     env.PUBLIC_DEMO === "false" &&
     env.ALLOW_LOCAL_SYNTHETIC === "true" &&
     ["localhost", "127.0.0.1", "[::1]"].includes(new URL(r.url).hostname);
-  requireThat(local || fileHash === sampleHash, "DEMO_FILE_ONLY");
+  const approvedHashes = (env.APPROVED_SYNTHETIC_PDF_SHA256 ?? "")
+    .split(",")
+    .map((hash) => hash.trim().toLowerCase())
+    .filter(Boolean);
+  requireThat(
+    approvedHashes.length <= 32 && approvedHashes.every((hash) => /^[0-9a-f]{64}$/.test(hash)),
+    "CONFIG_MISSING",
+  );
+  requireThat(local || fileHash === sampleHash || approvedHashes.includes(fileHash), "DEMO_FILE_ONLY");
   return {
     data,
     metadata: {

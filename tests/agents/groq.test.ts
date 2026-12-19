@@ -2,13 +2,12 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { createAgents } from "../../src/server/ai";
 import { createProvider } from "../../src/server/ai/provider";
-import { config, Fault } from "../../src/server/platform/core";
+import { config, failure, Fault } from "../../src/server/platform/core";
 
 vi.mock("server-only", () => ({}));
 afterEach(() => vi.unstubAllGlobals());
 
 const env = {
-  AI_PROVIDER: "groq",
   GROQ_API_KEY: "gsk_" + "test-only",
   GROQ_MODEL: "openai/gpt-oss-20b",
 };
@@ -21,35 +20,38 @@ function setup(settings: Record<string, string> = env) {
   vi.stubGlobal("fetch", fetch);
   const beforeProviderCall = vi.fn(async () => {});
   const context = { beforeProviderCall, signal: new AbortController().signal, timeoutMs: 1000 };
-  const generate = vi.fn();
-  const options = { env: settings, generate };
+  const options = { env: settings };
   const provider = createProvider(context, options);
   return {
-    fetch, beforeProviderCall, generate, agents: createAgents(context, options),
+    fetch, beforeProviderCall, agents: createAgents(context, options),
     run: () => provider.generate(schema, "instructions", { question: "test" }, 1024),
   };
 }
 
 describe("server-side Groq provider with mocked HTTP", () => {
+  test("reports Groq's retry delay without retrying or spending another reservation", async () => {
+    const { run, fetch, beforeProviderCall } = setup();
+    fetch.mockResolvedValue(new Response(null, { status: 429, headers: { "Retry-After": "78.4" } }));
+    const result = await run().then(() => { throw new Error("Expected a rate limit"); }, failure);
+    expect(result.status).toBe(429);
+    expect(result.headers.get("Retry-After")).toBe("79");
+    expect(beforeProviderCall).toHaveBeenCalledTimes(1);
+  });
   test("uses the selected credentials for platform validation and the agent factory", async () => {
     expect(config({
       NODE_ENV: "test", SUPABASE_URL: "https://example.invalid",
       SUPABASE_SERVICE_ROLE_KEY: "test", ...env,
     }).MAX_DAILY_AI_CALLS).toBe(60);
-    const { agents, fetch, beforeProviderCall, generate } = setup({
-      ...env, GEMINI_API_KEY: "unused-key", GEMINI_MODEL: "gemini-test",
-    });
+    const { agents, fetch, beforeProviderCall } = setup();
     fetch.mockResolvedValue(completion('{"claims":[]}'));
     await expect(agents.extract([])).resolves.toMatchObject({ claims: [] });
     expect(beforeProviderCall).toHaveBeenCalledBefore(fetch);
-    expect(generate).not.toHaveBeenCalled();
     const [url, init] = fetch.mock.calls[0];
     expect(url).toBe("https://api.groq.com/openai/v1/chat/completions");
     expect(init).toMatchObject({
       method: "POST", redirect: "error", cache: "no-store", signal: expect.any(AbortSignal),
       headers: { Authorization: "Bearer " + env.GROQ_API_KEY },
     });
-    expect(JSON.stringify(init)).not.toContain("unused-key");
     const payload = JSON.parse(String(init?.body));
     expect(payload).toMatchObject({
       model: env.GROQ_MODEL, include_reasoning: false,
@@ -62,7 +64,7 @@ describe("server-side Groq provider with mocked HTTP", () => {
     expect(payload.response_format.json_schema.schema).not.toHaveProperty("$schema");
   });
 
-  test.each([{ GROQ_API_KEY: "" }, { GROQ_MODEL: "unknown" }, { AI_PROVIDER: "typo" }])(
+  test.each([{ GROQ_API_KEY: "" }, { GROQ_MODEL: "unknown" }])(
     "rejects invalid configuration before spending budget", async (override) => {
       const { run, beforeProviderCall, fetch } = setup({ ...env, ...override });
       await expect(run()).rejects.toMatchObject({ code: "CONFIG_MISSING" });
@@ -72,11 +74,10 @@ describe("server-side Groq provider with mocked HTTP", () => {
   );
 
   test("a new provider cannot bypass the shared quota", async () => {
-    const { run, beforeProviderCall, fetch, generate } = setup();
+    const { run, beforeProviderCall , fetch } = setup();
     beforeProviderCall.mockRejectedValue(new Fault("AI_QUOTA"));
     await expect(run()).rejects.toMatchObject({ code: "AI_QUOTA" });
     expect(fetch).not.toHaveBeenCalled();
-    expect(generate).not.toHaveBeenCalled();
   });
 
   test("reserves again for a single transient retry", async () => {
@@ -98,12 +99,11 @@ describe("server-side Groq provider with mocked HTTP", () => {
   });
 
   test.each([[429, "RATE_LIMIT"], [401, "PROVIDER_UNAVAILABLE"]] as const)(
-    "sanitizes provider HTTP %i without fallback", async (status, code) => {
-      const { run, fetch, generate } = setup();
+    "sanitizes provider HTTP %i without exposing the response", async (status, code) => {
+      const { run, fetch } = setup();
       fetch.mockResolvedValue(new Response("private response", { status }));
       await expect(run()).rejects.toMatchObject({ code, message: code });
       expect(fetch).toHaveBeenCalledTimes(1);
-      expect(generate).not.toHaveBeenCalled();
     },
   );
 });

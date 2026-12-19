@@ -25,7 +25,7 @@ CAREDOC AI / SIX-MEMBER WORK DIVISION
 
    Application                    Next.js App Router, TypeScript, Tailwind CSS; Vercel
 
-   AI and data                    Gemini API, Zod, Supabase Free PostgreSQL
+   AI and data                    Groq API, Zod, Supabase Free PostgreSQL
 
    Demo                           Fictional Riverside PDF only; source-grounded answers
 
@@ -40,7 +40,7 @@ CAREDOC AI / SIX-MEMBER WORK DIVISION
 
    03 PDF & RAG                     Parsing, retrieval, citations, evidence drawer            6.5h build + 2.5h QA
 
-   04 AI & safety                   Gemini agents, verification, chat, AI tests               6.5h build + 2.5h QA
+   04 AI & safety                   Groq agents, verification, chat, AI tests               6.5h build + 2.5h QA
 
    05 Presentation & video only     Slides, script, recording, editing, rehearsal             9h presentation/media
 
@@ -280,14 +280,14 @@ CAREDOC AI / SIX-MEMBER WORK DIVISION
  Agentic AI & healthcare safety engineer
  feature/agents | 10 hours allocated
 
- Own the four Gemini AI roles, the verification/repair workflow and safety behavior. No direct clinical
+ Own the four Groq AI roles, the verification/repair workflow and safety behavior. No direct clinical
  decision-making.
 
  Detailed responsibilities
 
    Work package                     What to implement / deliver
 
-   Provider & schemas               Configure server-only Gemini model, Zod output, timeouts, bounded retry and injected
+   Provider & schemas               Configure server-only Groq model, Zod output, timeouts, bounded retry and injected
                                     AI budget.
 
    Specialist Agent                 Extract source-supported medications, dose, frequency, duration, follow-ups,
@@ -311,7 +311,7 @@ CAREDOC AI / SIX-MEMBER WORK DIVISION
 
    Time                         Task
 
-   0:00–0:45                    Gemini model and JSON smoke test
+   0:00–0:45                    Groq model and JSON smoke test
 
    0:45–2:45                    Provider, Specialist and Verifier
 

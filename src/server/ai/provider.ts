@@ -1,5 +1,4 @@
 import "server-only";
-import { ApiError, GoogleGenAI, type GenerateContentParameters } from "@google/genai";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { Fault } from "../platform/core";
@@ -8,7 +7,7 @@ import { providerConfig } from "./config";
 import { groqCompletion, GroqError } from "./groq";
 
 export type AgentContext = Parameters<NonNullable<Services["agents"]>>[0];
-export type Generate = (request: GenerateContentParameters) => Promise<{ text?: string }>;
+export type Generate = typeof groqCompletion;
 
 export interface StructuredProvider {
   generate<T>(schema: z.ZodType<T>, prompt: string, input: unknown, maxTokens?: number): Promise<T>;
@@ -19,7 +18,7 @@ export interface ProviderOptions {
   generate?: Generate;
 }
 
-const transientStatuses = new Set([408, 429, 500, 502, 503, 504, 529]);
+const transientStatuses = new Set([408, 500, 502, 503, 504, 529]);
 
 async function abortable<T>(signal: AbortSignal, operation: () => Promise<T>): Promise<T> {
   if (signal.aborted) throw new Fault("STAGE_TIMEOUT");
@@ -35,24 +34,13 @@ async function abortable<T>(signal: AbortSignal, operation: () => Promise<T>): P
   }
 }
 
-export function createGeminiProvider(context: AgentContext, options: ProviderOptions = {}): StructuredProvider {
-  return createProvider(context, { ...options, env: { ...(options.env ?? process.env), AI_PROVIDER: "gemini" } });
-}
-
 export function createProvider(context: AgentContext, options: ProviderOptions = {}): StructuredProvider {
   const config = providerConfig.safeParse(options.env ?? process.env);
-  let send = options.generate;
+  const send = options.generate ?? groqCompletion;
   return {
     async generate(schema, prompt, input, maxTokens = 8192) {
       if (!config.success) throw new Fault("CONFIG_MISSING");
       const settings = config.data;
-      if (settings.AI_PROVIDER === "gemini") {
-        if (!/^(?:models\/)?gemini-[a-z0-9.-]+$/i.test(settings.GEMINI_MODEL)) throw new Fault("CONFIG_MISSING");
-        if (!send) {
-          const client = new GoogleGenAI({ apiKey: settings.GEMINI_API_KEY, vertexai: false });
-          send = (request) => client.models.generateContent(request);
-        }
-      }
       const contents = JSON.stringify(input);
       const responseJsonSchema = z.toJSONSchema(schema, {
         // Provider decoders support a subset. Enforce all original bounds
@@ -64,24 +52,7 @@ export function createProvider(context: AgentContext, options: ProviderOptions =
           delete jsonSchema.maxItems;
         },
       });
-      if (settings.AI_PROVIDER === "groq") delete responseJsonSchema.$schema;
-      const generate = (signal: AbortSignal) => {
-        if (settings.AI_PROVIDER === "groq")
-          return groqCompletion(settings, prompt, contents, responseJsonSchema, maxTokens, signal);
-        return send!({
-          model: settings.GEMINI_MODEL,
-          contents,
-          config: {
-            systemInstruction: prompt,
-            responseMimeType: "application/json",
-            responseJsonSchema,
-            abortSignal: signal,
-            httpOptions: { retryOptions: { attempts: 1 } },
-            maxOutputTokens: maxTokens,
-            temperature: 0,
-          },
-        });
-      };
+      delete responseJsonSchema.$schema;
       for (let attempt = 0; attempt < 2; attempt++) {
         await abortable(context.signal, async () => {
           try {
@@ -93,11 +64,13 @@ export function createProvider(context: AgentContext, options: ProviderOptions =
         const signal = AbortSignal.any([context.signal, AbortSignal.timeout(context.timeoutMs)]);
         let response: Awaited<ReturnType<Generate>>;
         try {
-          response = await abortable(signal, () => generate(signal));
+          response = await abortable(signal, () => send(settings, prompt, contents, responseJsonSchema, maxTokens, signal));
         } catch (error) {
-          const status = error instanceof ApiError || error instanceof GroqError ? error.status : undefined;
+          const status = error instanceof GroqError ? error.status : undefined;
           // Never immediately spend another reservation on a Groq rate limit.
-          if (error instanceof GroqError && status === 429) throw new Fault("RATE_LIMIT");
+          if (error instanceof GroqError && error.status === 429) {
+            throw new Fault("RATE_LIMIT", error.retryAfter);
+          }
           const timeout = signal.aborted || status === 408 || status === 504;
           const transient = timeout || (status !== undefined && transientStatuses.has(status)) ||
             (error instanceof TypeError && error.message === "fetch failed");
@@ -106,7 +79,7 @@ export function createProvider(context: AgentContext, options: ProviderOptions =
             continue;
           }
           if (timeout || context.signal.aborted) throw new Fault("STAGE_TIMEOUT");
-          throw new Fault(status === 429 ? "RATE_LIMIT" : "PROVIDER_UNAVAILABLE");
+          throw new Fault("PROVIDER_UNAVAILABLE");
         }
         try {
           const parsed = schema.safeParse(JSON.parse(response.text ?? ""));

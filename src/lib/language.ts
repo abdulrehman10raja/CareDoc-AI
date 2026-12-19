@@ -3,6 +3,10 @@ import type { Lang } from "@/contracts";
 export const languageOptions = { en: "English", ur: "اردو", roman_ur: "Roman Urdu" } as const;
 
 export const phrases: Record<string, [string, string]> = {
+  "This file is not approved for the demo. Use the fictional Riverside sample or ask the demo owner to approve your synthetic PDF.": [
+    "اس فائل کی ڈیمو کے لیے منظوری نہیں ہے۔ ریورسائیڈ کا فرضی نمونہ استعمال کریں یا ڈیمو کے منتظم سے اپنی فرضی پی ڈی ایف کی منظوری لیں۔",
+    "Yeh file demo ke liye manzoor nahi hai. Riverside ka farzi namoona use karein ya demo ke muntazim se apni farzi PDF ki manzoori lein.",
+  ],
   "Text extracted": ["متن پڑھ لیا گیا", "Matn parh liya gaya"],
   "Daily limit reached": ["یومیہ حد پوری ہو گئی", "Rozana had poori ho gayi"],
   "Processing stages": ["تجزیے کے مراحل", "Jaize ke marahil"],

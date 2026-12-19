@@ -9,7 +9,7 @@
 | Coding | Google Antigravity; work from this playbook, PRD.md and AGENTS.md |
 | Deployment | Vercel, one full-stack Next.js App Router project |
 | Database | Supabase Free, PostgreSQL only; server-side access |
-| Runtime AI | Gemini API via @google/genai; actual model and quota verified at H0 |
+| Runtime AI | Groq Chat Completions API; actual model and quota verified at H0 |
 
 ### How to use this package
 Copy the supplied `docs/`, `fixtures/` and root `AGENTS.md` into the **same empty shared GitHub repository**. The integration lead starts with `START_HERE.md`, freezes contracts and commits the scaffold. Then each member clones the same scaffold and starts their assigned branch with the one-time role instruction in this playbook. Agents must read the full PRD, playbook, contracts and workspace rules before editing. Agents may proceed through their own checklist, tests and fixes without a separate prompt for every feature.
@@ -28,7 +28,7 @@ Assign the strongest integrator to M1. All members own code or technical assets,
 | M1 Platform & integration / `feature/platform` | Scaffold, shared contracts, Next API orchestration, sessions, route integration, deployment, merge coordination | 6.5h build + 2.5h integration/QA |
 | M2 Database & reliability / `feature/database` | Supabase migration, repository, ownership checks, atomic leases, quota and cleanup, DB tests | 6h build + 3h integration/QA |
 | M3 Document intelligence & RAG / `feature/document-rag` | PDF parser, table-aware evidence, chunking, lexical retrieval and citation resolver, parser tests | 6h build + 3h integration/QA |
-| M4 Agentic AI & safety / `feature/agents` | Gemini client, four role prompts, structured outputs, verifier/repair, safety routing, chat answer validator | 6.5h build + 2.5h integration/QA |
+| M4 Agentic AI & safety / `feature/agents` | Groq client, four role prompts, structured outputs, verifier/repair, safety routing, chat answer validator | 6.5h build + 2.5h integration/QA |
 | M5 Frontend & UX / `feature/frontend` | Landing, upload, processing and workspace; summary/chat components and accessibility, real API adapter | 6.5h build + 2.5h integration/QA |
 | M6 QA, evidence UX & presentation / `feature/qa-demo` | Evidence drawer + stage timeline, fixtures, test harness, browser QA, final video and submission assets | 4h code/fixtures + 3h QA + 2h video |
 
@@ -41,7 +41,7 @@ Each member posts branch name, commit SHA, tests actually run, unresolved blocke
 ## 02 · Ten-hour schedule and checkpoints
 | Window | M1 | M2 | M3 | M4 | M5 | M6 |
 |---|---|---|---|---|---|---|
-| 0:00–0:45 | Scaffold + contracts + keys | Supabase project/schema | Inspect fixture/parser spike | Gemini structured smoke | Design tokens + layout | Ground truth + storyboard |
+| 0:00–0:45 | Scaffold + contracts + keys | Supabase project/schema | Inspect fixture/parser spike | Groq structured smoke | Design tokens + layout | Ground truth + storyboard |
 | 0:45–2:45 | Route skeleton + session wiring | Schema + repo + lease | Parse and evidence tests | Extract/verify schema | Landing/upload/workspace mocks | Timeline/drawer + test fixtures |
 | 2:45–4:30 | Wire upload + advance | Test persistence and isolation | Retrieval + table QA | Repair/simplify/chat | Summary + API adapter | Fixture assertions + browser tests |
 | 4:30–6:00 | Integrate full workflow | DB integration + cleanup | Retrieval integration | Safety + prompt adversarial QA | Live stage/summary/chat UI | E2E + bugs + recording setup |
@@ -66,7 +66,7 @@ Each member posts branch name, commit SHA, tests actually run, unresolved blocke
 1. Confirm hackathon eligibility and prior-project reuse/disclosure rules. Decide whether this is a clean rebuild; do not copy prior code without permission. Create a new shared GitHub repository and grant five collaborators access.
 2. Install Git, supported Node LTS (select matching Vercel runtime; prefer Node 22 if available), npm, Antigravity. Everyone uses same version and one lockfile. Copy provided docs and fictional fixture into repo root. No real medical documents.
 3. M2 creates one Supabase Free project, opens SQL Editor and records project URL + server secret/service-role key in secure local environment. Share keys only with authorized backend owners; do not paste into chats or repository. Frontend does not need key. No paid upgrade.
-4. M4 creates/obtains Gemini API key from AI Studio, checks actual free-tier model, terms and quota. Test one small structured JSON response. Choose configured `GEMINI_MODEL`, not a guessed retired model. No paid activation without approval.
+4. M4 creates/obtains Groq API key from the Groq Console, checks actual free-tier model, terms and quota. Test one small structured JSON response. Choose configured `GROQ_MODEL`, not a guessed retired model. No paid activation without approval.
 5. M1 creates Vercel project linked to GitHub; choose Next.js preset, root repo, Node version, Fluid compute if available. Set env values manually; validate Hobby suitability and current duration/quota. Reserve production branch `main`.
 
 ### Bootstrap commands (run once, not per member)
@@ -76,7 +76,7 @@ Each member posts branch name, commit SHA, tests actually run, unresolved blocke
 # If create-next-app refuses nonempty root, scaffold in temp
 # folder then copy generated files (exclude .git/node_modules).
 npx create-next-app@latest caredoc-temp --ts --tailwind --eslint --app --src-dir --use-npm --import-alias '@/*'
-npm install @supabase/supabase-js @google/genai unpdf zod lucide-react
+npm install @supabase/supabase-js unpdf zod lucide-react
 npm install -D vitest @playwright/test
 ```
 Run install in the actual app root after copying scaffold files; inspect installed library docs/API types. Copy the supplied fixture byte-for-byte to `public/samples/riverside.pdf` for the sample button (keep `fixtures/` as test input); confirm its SHA-256 matches section 20. Never publish other uploads. Define that exact hash in a server-only allowlist constant; public mode is forced when `VERCEL=1`. Local synthetic mode requires `PUBLIC_DEMO=false` and `ALLOW_LOCAL_SYNTHETIC=true` on a local non-Vercel run. Commit package.json and package-lock.json. Add scripts `lint` (eslint .), `typecheck` (tsc --noEmit), `test` (vitest run), `test:e2e` (playwright test), `build` (next build). Do not use unpinned dependency upgrades during integration. Browser test via Playwright/Antigravity if available.
@@ -85,8 +85,8 @@ Run install in the actual app root after copying scaffold files; inspect install
 ```dotenv
 SUPABASE_URL=
 SUPABASE_SERVICE_ROLE_KEY=
-GEMINI_API_KEY=
-GEMINI_MODEL=
+GROQ_API_KEY=
+GROQ_MODEL=openai/gpt-oss-20b
 PUBLIC_DEMO=true
 ALLOW_LOCAL_SYNTHETIC=false
 SESSION_TTL_SECONDS=3600
@@ -328,7 +328,7 @@ ADVANCE extracted: deterministic checks + Verifier
 ADVANCE verified: Simplifier → invariants check → ready
 CHAT ready: safety route → retrieve → answer/abstain → validate → persist
 ```
-One stage request at a time; actual stage events stored. M4 exposes stage functions and safety router; M1 coordinates DB lease and API. Provider calls are real and server-side. `@google/genai` structured JSON output per current installed SDK docs; validate with Zod; no brittle regex-only parsing. Use one configured fast supported model, low temperature if supported; no user-facing chain-of-thought. Each response bounded schema, maximum output appropriate to 40k input. No external model tools beyond server-controlled retrieval/verification.
+One stage request at a time; actual stage events stored. M4 exposes stage functions and safety router; M1 coordinates DB lease and API. Provider calls are real and server-side. Groq strict structured outputs; validate with Zod; no brittle regex-only parsing. Use one configured fast supported model, low temperature if supported; no user-facing chain-of-thought. Each response bounded schema, maximum output appropriate to 40k input. No external model tools beyond server-controlled retrieval/verification.
 
 ### Internal service contract
 ```ts
@@ -440,8 +440,8 @@ Real fixture parsed into bounded page/section/row evidence; all medication rows 
 **Branch:** `feature/agents` · **Own:** `src/server/ai/`, `tests/agents/`.
 
 ### Ordered tasks and handoff
-1. H0:00–0:45 create/validate server API key, choose available structured-output Gemini model, run small JSON smoke test, verify quota. Coordinate daily-call reservation with M2. No real health data sent.
-2. H0:45–2:45 build provider adapter using installed @google/genai SDK, strict Zod schemas, timeouts, bounded retries and sanitized errors. Implement Specialist and Verifier prompts; deterministic same-row/ID/exact value checks. Test model output schema and hallucinated evidence rejection.
+1. H0:00–0:45 create/validate server API key, choose available structured-output Groq model, run small JSON smoke test, verify quota. Coordinate daily-call reservation with M2. No real health data sent.
+2. H0:45–2:45 build provider adapter using Groq Chat Completions API, strict Zod schemas, timeouts, bounded retries and sanitized errors. Implement Specialist and Verifier prompts; deterministic same-row/ID/exact value checks. Test model output schema and hallucinated evidence rejection.
 3. H2:45–4:30 implement one correction loop + re-verification, statuses and reasons, Simplifier (exact values locked), chat safety classifier/rules and answer validator. Use source-grounded templates for medication questions; no unsupported recommendation. Provide stage functions M1 can call; no DB imports except injected reserveAiCall function/interface.
 4. H4:30–6:00 integrate M3 evidence, M1 orchestration, test full fixture, verify no dose/unit/condition changes. Exercise not-found, diagnosis, treatment change, urgent disclosure, prompt injection and wrong citation. Distinguish prompt safety from clinical validation.
 5. H6:00–8:30 run live provider tests and quota/timeout fallback, fix critical errors, sign off safety. Measure actual call count and duration for demo. If provider unavailable do not fake output; mark fallback recording.
@@ -450,7 +450,7 @@ Real fixture parsed into bounded page/section/row evidence; all medication rows 
 All four model roles perform real calls; validated structured data, bounded correction, uncertainty when unsupported, source-linked chat and refusal/urgent routing work; API keys server-only; quota bounded and provider failure transparent; tests distinguish exact support from clinical approval.
 
 ### One-time Antigravity role prompt
-> You are Member 4, AI and healthcare safety engineer. Read AGENTS.md and both documents. Implement sections 11–12 with @google/genai and Zod, configured model, server-only key, injected atomic budget reservation. Build Specialist, Verifier, Simplifier and Chat roles; deterministic evidence/row/value checks; one targeted repair, safe uncertainty and source fallback. Implement conservative safety routing and validated document-grounded chat. Use only actual parser evidence; treat PDF/user text as untrusted. Never diagnose/prescribe/change treatment, never fabricate citations or scores. Own src/server/ai and tests/agents only. Run unit and live fictional-fixture tests, report true results, known limitations and remaining blockers.
+> You are Member 4, AI and healthcare safety engineer. Read AGENTS.md and both documents. Implement sections 11–12 with Groq strict structured outputs and Zod, configured model, server-only key, injected atomic budget reservation. Build Specialist, Verifier, Simplifier and Chat roles; deterministic evidence/row/value checks; one targeted repair, safe uncertainty and source fallback. Implement conservative safety routing and validated document-grounded chat. Use only actual parser evidence; treat PDF/user text as untrusted. Never diagnose/prescribe/change treatment, never fabricate citations or scores. Own src/server/ai and tests/agents only. Run unit and live fictional-fixture tests, report true results, known limitations and remaining blockers.
 
 <!-- PAGE -->
 ## 18 · Member 5 — Frontend & UI/UX engineer
@@ -544,7 +544,7 @@ H0 scaffold commit to dev. M2 migration+repo PR, M3 parser/retrieval PR, M4 AI P
 | 413 upload | M1: 3 MiB limit before multipart; Vercel body limit; do not base64 expand. |
 | PDF.js import/runtime failure | M3: Node runtime, server-only parser, installed unpdf API; build preview early. |
 | Incorrect table field | M3/M4: inspect raw coordinates, row IDs, quote; mark uncertain; no heuristic guess. |
-| Gemini invalid JSON or 429 | M4: schema/SDK model support, quota, bounded retry; show error, no fake output. |
+| Groq invalid JSON or 429 | M4: schema/SDK model support, quota, bounded retry; show error, no fake output. |
 | Supabase 401/403 | M2: server env key/project URL, grants and RPC; do not disable RLS to fix. |
 | Document 404 after refresh | M1/M2: cookie, HTTPS, expiry, origin, session owner; no public access workaround. |
 | Stage stuck busy | M2/M1: lease expiry, version, server logs without content; refetch, reclaim safely. |
@@ -555,7 +555,7 @@ H0 scaffold commit to dev. M2 migration+repo PR, M3 parser/retrieval PR, M4 AI P
 ### Release checklist
 - Source-only demo allowlist active; local synthetic mode disabled on Vercel.
 - Supabase schema applied, RLS and RPC restrictions confirmed, no leaked secrets; cookie/expiry/reset tested.
-- Real Gemini configured; call cap, safe retry, no fake vector or live fallback.
+- Real Groq configured; call cap, safe retry, no fake vector or live fallback.
 - All P0 feature gates and critical QA pass, 3 real runs; disclose remaining defects.
 - PRD/playbook/README align with actual implementation, tested model/runtime, limitations, prior-build disclosure and six credits.
 - Vercel URL works in fresh browser; local fallback and backup video available.
@@ -569,13 +569,13 @@ If critical safety or isolation fails, do not release public custom upload; use 
 2. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (or supported server secret key value in same env contract). Never use browser public key for service operations. Ensure API access is server-only; project secrets not committed. Test expiry/cascade and cleanup. Monitor usage; Free project may pause when inactive. Restore/warm from dashboard before judges. No paid upgrade.
 
 ### Vercel (M1)
-1. Import GitHub repo; Next.js preset, root '.', install npm ci, build npm run build. Match selected Node version, enable Fluid compute if available. No separate Render/Python host or CORS config. Set seven env values from `.env.example` for preview/production; `PUBLIC_DEMO=true`, `ALLOW_LOCAL_SYNTHETIC=false`. Do not put keys in public variables. Use actual configured Gemini model. Set per-route Node runtime and `maxDuration` (90 analysis, 45 chat if plan supports) in code, verify Vercel limits and adjust stage budgets if needed. 3 MiB upload below default 4.5 MB function request ceiling.
+1. Import GitHub repo; Next.js preset, root '.', install npm ci, build npm run build. Match selected Node version, enable Fluid compute if available. No separate Render/Python host or CORS config. Set seven env values from `.env.example` for preview/production; `PUBLIC_DEMO=true`, `ALLOW_LOCAL_SYNTHETIC=false`. Do not put keys in public variables. Use actual configured Groq model. Set per-route Node runtime and `maxDuration` (90 analysis, 45 chat if plan supports) in code, verify Vercel limits and adjust stage budgets if needed. 3 MiB upload below default 4.5 MB function request ceiling.
 2. Deploy preview from dev/PR; run health, sample upload, stage advance, chat, reset in fresh browser. Verify network responses, Supabase rows and function logs; no document content in logs. Check reload, concurrency and isolation. Confirm no build warnings that break PDF parsing, no localhost URL. Run actual provider quota tests and three end-to-end runs.
 3. Merge dev to main after signoff; deploy production. Repeat health and hero demo; copy production HTTPS URL, repo link, tested commit SHA and video. If preview protected, ensure judges can access production sample-only mode; use private gate if necessary. Confirm Vercel account plan terms for hackathon usage. Avoid paid features unless authorized.
 4. Backup local run `npm ci`, copy `.env.example` to `.env.local`, fill secrets, apply SQL if not done, `npm run dev`; same Supabase and model, fictional data only. If service unavailable use labeled prerecorded demo, not simulated live output. After event delete expired/demo sessions; review provider terms and key exposure; rotate if needed.
 
 ### Current constraints / references
-Vercel limits https://vercel.com/docs/functions/limitations ; duration https://vercel.com/docs/functions/configuring-functions/duration ; Supabase pricing https://supabase.com/pricing ; security https://supabase.com/docs/guides/database/secure-data ; Gemini https://ai.google.dev/gemini-api/docs/structured-output ; pricing https://ai.google.dev/gemini-api/docs/pricing ; Antigravity https://antigravity.google/docs/rules/ ; parser https://github.com/unjs/unpdf . Checked planning references 17 Dec 2026; exact quotas and model access require team verification. Free infrastructure does not guarantee free AI or unlimited usage.
+Vercel limits https://vercel.com/docs/functions/limitations ; duration https://vercel.com/docs/functions/configuring-functions/duration ; Supabase pricing https://supabase.com/pricing ; security https://supabase.com/docs/guides/database/secure-data ; Groq https://console.groq.com/docs/structured-outputs ; pricing https://groq.com/pricing ; Antigravity https://antigravity.google/docs/rules/ ; parser https://github.com/unjs/unpdf . Checked planning references 17 Dec 2026; exact quotas and model access require team verification. Free infrastructure does not guarantee free AI or unlimited usage.
 
 <!-- PAGE -->
 ## 24 · Video, pitch and final submission (M6 + all)

@@ -1,17 +1,17 @@
-import { ApiError } from "@google/genai";
 import { describe, expect, test, vi } from "vitest";
 import { z } from "zod";
-import { createGeminiProvider, type Generate } from "../../src/server/ai/provider";
+import { createProvider, type Generate } from "../../src/server/ai/provider";
+import { GroqError } from "../../src/server/ai/groq";
 import { Fault } from "../../src/server/platform/core";
 
 vi.mock("server-only", () => ({}));
 
-const env = { GEMINI_API_KEY: "test-only", GEMINI_MODEL: "gemini-test" };
+const env = { GROQ_API_KEY: "gsk_test-only" };
 const schema = z.strictObject({ accepted: z.boolean() });
 const setup = (generate: Generate, timeoutMs = 1000, config: Readonly<Record<string, string | undefined>> = env) => {
   const beforeProviderCall = vi.fn(async () => {});
   const controller = new AbortController();
-  const provider = createGeminiProvider({
+  const provider = createProvider({
     signal: controller.signal, timeoutMs, beforeProviderCall,
   }, { env: config, generate });
   return {
@@ -20,20 +20,17 @@ const setup = (generate: Generate, timeoutMs = 1000, config: Readonly<Record<str
   };
 };
 
-describe("Gemini provider", () => {
+describe("Groq provider call control", () => {
   test("validates structured JSON, passes an abort signal and reserves before invoking", async () => {
     const generate = vi.fn<Generate>().mockResolvedValue({ text: '{"accepted":true}' });
     const { run, beforeProviderCall } = setup(generate);
     await expect(run()).resolves.toEqual({ accepted: true });
     expect(beforeProviderCall).toHaveBeenCalledBefore(generate);
-    expect(generate).toHaveBeenCalledWith(expect.objectContaining({
-      model: "gemini-test", contents: '{"untrusted":"data"}',
-      config: expect.objectContaining({
-        systemInstruction: "instructions", responseMimeType: "application/json",
-        abortSignal: expect.any(AbortSignal), httpOptions: { retryOptions: { attempts: 1 } },
-        responseJsonSchema: expect.objectContaining({ type: "object" }),
-      }),
-    }));
+    expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({ GROQ_MODEL: "openai/gpt-oss-20b" }),
+      "instructions", '{"untrusted":"data"}',
+      expect.objectContaining({ type: "object" }), 8192, expect.any(AbortSignal),
+    );
   });
 
   test.each(["invalid JSON", '{"accepted":"yes"}', '{"accepted":true,"secret":"raw"}'])(
@@ -61,13 +58,12 @@ describe("Gemini provider", () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
-  test("reserves separately for the rate-limit retry and sanitizes the final error", async () => {
-    const generate = vi.fn<Generate>().mockRejectedValue(new ApiError({ status: 429, message: "private response" }));
+  test("preserves the budget when the provider is rate limited", async () => {
+    const generate = vi.fn<Generate>().mockRejectedValue(new GroqError(429));
     const { run, beforeProviderCall } = setup(generate);
     await expect(run()).rejects.toMatchObject({ code: "RATE_LIMIT", message: "RATE_LIMIT" });
-    expect(generate).toHaveBeenCalledTimes(2);
-    expect(beforeProviderCall).toHaveBeenCalledTimes(2);
-    expect(beforeProviderCall.mock.invocationCallOrder[1]).toBeLessThan(generate.mock.invocationCallOrder[1]);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(beforeProviderCall).toHaveBeenCalledTimes(1);
   });
 
   test("enforces a timeout even when the transport ignores abort", async () => {
@@ -76,7 +72,7 @@ describe("Gemini provider", () => {
     await expect(run()).rejects.toMatchObject({ code: "STAGE_TIMEOUT" });
     expect(generate).toHaveBeenCalledTimes(2);
     expect(beforeProviderCall).toHaveBeenCalledTimes(2);
-    expect(generate.mock.calls.every(([request]) => request.config?.abortSignal?.aborted)).toBe(true);
+    expect(generate.mock.calls.every((call) => call[5].aborted)).toBe(true);
   });
 
   test("a cancelled stage cannot spend another call", async () => {
