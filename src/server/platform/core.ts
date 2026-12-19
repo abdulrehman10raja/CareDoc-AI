@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { providerConfig } from "../ai/config";
 import { UploadFields, type ApiError, type Result } from "../../contracts";
 
 const statuses = {
@@ -82,13 +83,11 @@ export function config(env: NodeJS.ProcessEnv) {
     .object({
       SUPABASE_URL: z.url({ protocol: /^https$/ }),
       SUPABASE_SERVICE_ROLE_KEY: z.string().trim().min(1),
-      GEMINI_API_KEY: z.string().trim().min(1),
-      GEMINI_MODEL: z.string().trim().min(1),
       SESSION_TTL_SECONDS: z.literal("3600").default("3600"),
       MAX_DAILY_AI_CALLS: z.coerce.number().int().min(1).max(60).default(60),
     })
     .safeParse(env);
-  requireThat(parsed.success, "CONFIG_MISSING");
+  requireThat(parsed.success && providerConfig.safeParse(env).success, "CONFIG_MISSING");
   return parsed.data;
 }
 export function checkOrigin(r: Request) {
