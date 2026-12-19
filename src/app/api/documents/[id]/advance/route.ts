@@ -1,5 +1,7 @@
-import { unavailable } from "@/server/platform/unavailable"
-
-export async function POST() {
-  return unavailable()
+import { run } from "@/server/platform/runtime";
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  return run(request, "advance", (await context.params).id);
 }

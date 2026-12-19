@@ -1,8 +1,7 @@
-import { unavailable } from "@/server/platform/unavailable"
-
-export async function POST() {
-  return unavailable()
+import { run } from "@/server/platform/runtime";
+export async function POST(request: Request) {
+  return run(request, "session");
 }
-export async function DELETE() {
-  return unavailable()
+export async function DELETE(request: Request) {
+  return run(request, "reset");
 }

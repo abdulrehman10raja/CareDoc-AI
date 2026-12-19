@@ -1,0 +1,237 @@
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import {
+  ChatAnswer,
+  Summary,
+  type StageEvent,
+  type Evidence,
+  type ChatRequest,
+} from "../../contracts";
+import { Fault, safeError, requireThat } from "./core";
+import type { Services, Repository } from "./ports";
+
+export function completed(
+  stage: StageEvent["stage"],
+  start: number,
+): StageEvent {
+  return {
+    id: randomUUID(),
+    stage,
+    state: "completed",
+    message: stage + " completed",
+    at: new Date().toISOString(),
+    elapsedMs: Date.now() - start,
+  };
+}
+async function timed<T>(
+  services: Services,
+  db: Repository,
+  limit: number,
+  chat: boolean,
+  task: (a: import("./ports").Agents) => Promise<T>,
+) {
+  const { agents } = services;
+  requireThat(agents, "CONFIG_MISSING");
+  const ctrl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => {
+        ctrl.abort();
+        reject(new Fault("STAGE_TIMEOUT"));
+      },
+      chat ? 30000 : 70000,
+    );
+  });
+  try {
+    const ai = agents({
+      signal: ctrl.signal,
+      timeoutMs: chat ? 15000 : 20000,
+      beforeProviderCall: async () => {
+        ctrl.signal.throwIfAborted();
+        requireThat(await db.reserveAiCall(limit), "AI_QUOTA");
+        ctrl.signal.throwIfAborted();
+      },
+    });
+    return await Promise.race([task(ai), deadline]);
+  } finally {
+    clearTimeout(timer);
+    ctrl.abort();
+  }
+}
+function checkSummary(s: Summary, items: Evidence[]) {
+  const summary = Summary.parse(s);
+  function check(c: Summary["overview"][number], row?: string) {
+    const refs = c.evidenceIds.map((id) => items.find((e) => e.id === id));
+    requireThat(
+      refs.every((e) => e && (!row || e.rowId === row)),
+      "INTERNAL_ERROR",
+    );
+    if (c.status === "source_matched") {
+      requireThat(
+        refs.every((e) => e && !e.ambiguous),
+        "INTERNAL_ERROR",
+      );
+      const norm = (v: string) => v.trim().toLowerCase().replace(/\s+/g, " ");
+      requireThat(
+        c.value && refs.some((e) => e && norm(e.quote) === norm(c.value!)),
+        "INTERNAL_ERROR",
+      );
+    } else
+      requireThat(c.value === null && c.simplified === null, "INTERNAL_ERROR");
+  }
+  for (const c of [
+    ...summary.overview,
+    ...summary.followUps,
+    ...summary.precautions,
+    ...summary.otherCare,
+  ])
+    check(c);
+  for (const m of summary.medications)
+    for (const c of [m.name, m.dosage, m.frequency, m.duration])
+      check(c, m.rowId);
+  return summary;
+}
+export async function advance(
+  s: Services,
+  db: Repository,
+  limit: number,
+  owner: string,
+  id: string,
+  v: number,
+) {
+  requireThat(s.agents, "CONFIG_MISSING");
+  const { leaseId, doc, attempt } = await db.claimStage(owner, id, v);
+  try {
+    const events: StageEvent[] = [];
+    const patch = await timed(s, db, limit, false, async (ai) => {
+      requireThat(
+        doc.view.id === id && doc.view.version === v,
+        "VERSION_CONFLICT",
+      );
+      const ev = doc.evidence;
+      let start = Date.now();
+      switch (doc.view.stage) {
+        case "parsed": {
+          const candidate = await ai.extract(ev);
+          requireThat(candidate, "INTERNAL_ERROR");
+          events.push(completed("extract", start));
+          return { stage: "extracted" as const, candidate };
+        }
+        case "extracted": {
+          requireThat(doc.candidate, "INTERNAL_ERROR");
+          let result = await ai.verify(doc.candidate, ev);
+          events.push(completed("verify", start));
+          if (result.issues.length) {
+            start = Date.now();
+            const fixed = await ai.correct(doc.candidate, result.issues, ev);
+            events.push(completed("correct", start));
+            start = Date.now();
+            result = await ai.verify(fixed, ev);
+            events.push(completed("verify", start));
+          }
+          return {
+            stage: "verified" as const,
+            verified: checkSummary(result.summary, ev),
+          };
+        }
+        case "verified": {
+          const locked = checkSummary(Summary.parse(doc.verified), ev);
+          const summary = checkSummary(
+            await ai.simplify(structuredClone(locked), "en"),
+            ev,
+          );
+          const strip = (value: Summary) =>
+            JSON.parse(
+              JSON.stringify(value, (k, x) => (k === "simplified" ? null : x)),
+            );
+          requireThat(
+            isDeepStrictEqual(strip(locked), strip(summary)) &&
+              isDeepStrictEqual(locked.medications, summary.medications),
+            "INTERNAL_ERROR",
+          );
+          events.push(completed("simplify", start));
+          return { stage: "ready" as const, summary };
+        }
+        default:
+          throw new Fault("NOT_READY");
+      }
+    });
+    return await db.commitStage(owner, id, leaseId, v, patch, events);
+  } catch (e) {
+    const error = safeError(e);
+    await db.failStage(
+      owner,
+      id,
+      leaseId,
+      v,
+      error,
+      attempt >= 2 || !error.retryable,
+    );
+    throw e;
+  }
+}
+export async function chat(
+  s: Services,
+  db: Repository,
+  limit: number,
+  owner: string,
+  id: string,
+  { requestId, question }: ChatRequest,
+) {
+  const parser = s.parser;
+  requireThat(parser && s.agents, "CONFIG_MISSING");
+  const claim = await db.claimChat(owner, id, requestId, question);
+  if ("existing" in claim) return ChatAnswer.parse(claim.existing);
+  const { leaseId, doc } = claim;
+  try {
+    requireThat(doc.view.id === id && doc.view.stage === "ready", "NOT_READY");
+    const answer = await timed(s, db, limit, true, async (ai) => {
+      const reply = (kind: ChatAnswer["kind"], text: string): ChatAnswer => ({
+        id: randomUUID(),
+        kind,
+        text,
+        evidenceIds: [],
+      });
+      const decision = await ai.routeSafety(question);
+      if (decision === "urgent")
+        return reply(
+          "urgent",
+          "If you are experiencing severe or worsening symptoms, seek immediate local emergency help. Do not rely on CareDoc for urgent care.",
+        );
+      if (decision !== "allow")
+        return reply(
+          "refused",
+          "I can explain what the document says, but cannot diagnose or advise changing treatment. Please check with a qualified clinician or pharmacist.",
+        );
+      const history = doc.view.chat.slice(-4);
+      const hit = parser.retrieveEvidence(doc.evidence, question, history);
+      if (!hit.sufficient || !hit.items.length)
+        return reply(
+          "not_found",
+          "I couldn't find this information in the document.",
+        );
+      requireThat(
+        hit.items.length <= 6 &&
+          hit.items.every((x) =>
+            doc.evidence.some((item) => isDeepStrictEqual(item, x)),
+          ),
+        "INTERNAL_ERROR",
+      );
+      const a = ChatAnswer.parse(await ai.answer(question, hit.items, history));
+      requireThat(
+        a.evidenceIds.every((ref) =>
+          hit.items.some((x) => x.id === ref && !x.ambiguous),
+        ),
+        "INTERNAL_ERROR",
+      );
+      return { ...a, id: randomUUID() };
+    });
+    return ChatAnswer.parse(
+      await db.commitChat(owner, id, requestId, leaseId, answer),
+    );
+  } catch (e) {
+    await db.releaseChat(owner, id, requestId, leaseId, safeError(e));
+    throw e;
+  }
+}
