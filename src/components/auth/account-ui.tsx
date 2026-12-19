@@ -1,5 +1,6 @@
 "use client";
 
+import { Eye, EyeOff, KeyRound, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -39,11 +40,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
   }
   return <main id="main" className="shell page-narrow auth-page">
     <section className="panel auth-panel">
+      <KeyRound aria-hidden="true" size={30}/>
       <h1>{t(action)}</h1>
       {search.has("error") && <p role="alert" className="alert">{t("The account request could not be completed. Check your details and try again.")}</p>}
       <form method="post" onSubmit={submit}>
         {mode !== "reset-password" && <label>{t("Email address")}<input name="email" type="email" autoComplete="email" required maxLength={254} dir="ltr" disabled={pending || !interactive}/></label>}
-        {mode !== "forgot-password" && <div className="password-field"><label>{t("Password")}<input name="password" type={visible ? "text" : "password"} autoComplete={mode === "sign-in" ? "current-password" : "new-password"} required minLength={mode === "sign-in" ? 1 : 8} maxLength={128} dir="ltr" disabled={pending || !interactive}/></label><button type="button" className="text-button" onClick={() => setVisible(!visible)}>{t(visible ? "Hide password" : "Show password")}</button></div>}
+        {mode !== "forgot-password" && <div className="password-field"><label>{t("Password")}<input name="password" type={visible ? "text" : "password"} autoComplete={mode === "sign-in" ? "current-password" : "new-password"} required minLength={mode === "sign-in" ? 1 : 8} maxLength={128} dir="ltr" disabled={pending || !interactive}/></label><button type="button" className="text-button" aria-label={t(visible ? "Hide password" : "Show password")} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={20}/> : <Eye size={20}/>}</button></div>}
         {error && <p className="alert" role="alert">{t(error)}</p>}
         {notice && <p role="status">{t(notice)}</p>}
         <button type="submit" className="button primary" disabled={pending || !interactive}>{t(pending ? "Please wait…" : action)}</button>
@@ -51,7 +53,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       <div className="actions auth-links">
         {mode !== "sign-in" && <Link href="/sign-in">{t("Sign in")}</Link>}
         {mode === "sign-in" && <><Link href="/sign-up">{t("Create an account")}</Link><Link href="/forgot-password">{t("Forgot password?")}</Link></>}
-        <Link href="/upload">{t("Continue as a guest")}</Link>
+        <Link className="button secondary" href="/upload">{t("Continue as a guest")}</Link>
       </div>
     </section>
   </main>;
@@ -87,6 +89,7 @@ export function AccountDashboard() {
   }
   return <main id="main" className="shell page-narrow auth-page">
     {!info ? <p role="status">{t("Please wait…")}</p> : <section className="panel auth-panel">
+      <UserRound aria-hidden="true" size={30}/>
       <h1>{t("Account")}</h1>
       <p dir="ltr" className="account-email">{info.email}</p>
       <div className="actions">{t("Language")} <LanguageSelect /></div>
