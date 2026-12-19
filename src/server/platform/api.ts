@@ -5,6 +5,7 @@ import {
   AdvanceRequest,
   ChatRequest,
   Evidence,
+  Lang,
 } from "../../contracts";
 import {
   checkOrigin,
@@ -14,21 +15,23 @@ import {
   Fault,
   json,
   readToken,
+  newToken,
   requireThat,
   send,
   upload,
 } from "./core";
-import { advance, chat, completed } from "./pipeline";
+import { advance, chat, completed, translateDocument } from "./pipeline";
 import type { Services } from "./ports";
 
 type Op =
-  "health" | "session" | "reset" | "upload" | "read" | "advance" | "chat";
+  "health" | "session" | "reset" | "upload" | "read" | "advance" | "chat" | "translate";
 export async function handle(
   r: Request,
   op: Op,
   services: Services,
   id = "",
   env = process.env,
+  account?: { cookieName: string; bind: (nonce: string) => string },
 ) {
   try {
     if (op !== "read" && op !== "health") checkOrigin(r);
@@ -36,15 +39,15 @@ export async function handle(
       env.NODE_ENV === "production" ||
       env.VERCEL === "1" ||
       r.url.startsWith("https:");
-    const token = readToken(r);
+    const token = readToken(r, account?.cookieName);
     const reset = () => {
       const response = send({ ok: true, data: { deleted: true } });
-      response.headers.set("Set-Cookie", cookie("", 0, secure));
+      response.headers.set("Set-Cookie", cookie("", 0, secure, account?.cookieName));
       return response;
     };
     if (op === "reset" && !token) return reset();
     if (op === "session") await json(r, SessionRequest);
-    if (["read", "advance", "chat"].includes(op))
+    if (["read", "advance", "chat", "translate"].includes(op))
       requireThat(z.uuid().safeParse(id).success, "NOT_FOUND");
     const settings = config(env);
     const db = services.db;
@@ -57,7 +60,7 @@ export async function handle(
       }
       return send({ ok: true, data: { status: "ok" } });
     }
-    const found = token ? await db.getSession(token) : null;
+    const found = token ? await db.getSession(account ? account.bind(token) : token) : null;
     const session =
       found && Date.parse(found.expiresAt) > Date.now() ? found : null;
     if (op === "reset") {
@@ -70,7 +73,8 @@ export async function handle(
           ok: true,
           data: { expiresAt: z.iso.datetime().parse(session.expiresAt) },
         });
-      const created = await db.createSession();
+      const nonce = account ? newToken() : undefined;
+      const created = await db.createSession(nonce && account ? account.bind(nonce) : undefined);
       const expiresAt = z.iso.datetime().parse(created.expiresAt);
       const expiry = Date.parse(expiresAt);
       requireThat(
@@ -80,7 +84,7 @@ export async function handle(
         "DB_UNAVAILABLE",
       );
       const response = send({ ok: true, data: { expiresAt } });
-      response.headers.set("Set-Cookie", cookie(created.token, expiry, secure));
+      response.headers.set("Set-Cookie", cookie(nonce ?? created.token, expiry, secure, account?.cookieName));
       return response;
     }
     requireThat(session, "NOT_FOUND");
@@ -116,6 +120,13 @@ export async function handle(
         "INTERNAL_ERROR",
       );
       return send({ ok: true, data: view }, 201);
+    }
+    if (op === "translate") {
+      const { language } = await json(r, z.strictObject({ language: Lang.refine((value) => value !== "en") }));
+      const document = await db.getDocument(owner, id);
+      requireThat(document?.view.id === id, "NOT_FOUND");
+      requireThat(document.view.stage === "ready" && document.view.summary, "NOT_READY");
+      return send({ ok: true, data: await translateDocument(services, db, limit, document.view.summary, language) });
     }
     if (op === "chat")
       return send({

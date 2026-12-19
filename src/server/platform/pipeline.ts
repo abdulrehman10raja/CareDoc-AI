@@ -5,8 +5,10 @@ import {
   Summary,
   type StageEvent,
   type Evidence,
+  type Lang,
   type ChatRequest,
 } from "../../contracts";
+import { localizedOutcome } from "../ai/translation";
 import { Fault, safeError, requireThat } from "./core";
 import type { Services, Repository } from "./ports";
 
@@ -206,13 +208,22 @@ function chatEvidence(summary: Summary, scoped: Evidence[], retrieved: Evidence[
   return [...result.values()].slice(0, 6);
 }
 
+export function translateDocument(
+  services: Services, db: Repository, limit: number, summary: Summary, language: Exclude<Lang, "en">,
+) {
+  return timed(services, db, limit, false, (agents) => {
+    requireThat(agents.translateSummary, "CONFIG_MISSING");
+    return agents.translateSummary(summary, language);
+  });
+}
+
 export async function chat(
   s: Services,
   db: Repository,
   limit: number,
   owner: string,
   id: string,
-  { requestId, question }: ChatRequest,
+  { requestId, question, language }: ChatRequest,
 ) {
   const parser = s.parser;
   requireThat(parser && s.agents, "CONFIG_MISSING");
@@ -225,10 +236,15 @@ export async function chat(
       const reply = (kind: ChatAnswer["kind"], text: string): ChatAnswer => ({
         id: randomUUID(),
         kind,
-        text,
+        text: language && language !== "en" && kind !== "grounded" ? localizedOutcome[language][kind] : text,
         evidenceIds: [],
       });
-      const decision = await ai.routeSafety(question);
+      const target = language && language !== "en" ? language : undefined;
+      const multilingual = target || /\p{Script=Arabic}|\b(?:kya|dawa|karoon|karun|kitni|kitna|mujhe|kab|barh|ilaaj)\b/iu.test(question);
+      const normalized = multilingual && ai.normalizeQuestion ? await ai.normalizeQuestion(question) : undefined;
+      const query = normalized?.english || question;
+      const decision = normalized && normalized.kind !== "allow"
+        ? normalized.kind : await ai.routeSafety(query);
       if (decision === "urgent")
         return reply(
           "urgent",
@@ -244,7 +260,7 @@ export async function chat(
       const priorMessages = lastMessage?.role === "user" && lastMessage.text === question
         ? doc.view.chat.slice(0, -1) : doc.view.chat;
       const history = priorMessages.slice(-12);
-      const hit = parser.retrieveEvidence(doc.evidence, question, history);
+      const hit = parser.retrieveEvidence(doc.evidence, query, history);
       if (!hit.sufficient || !hit.items.length)
         return reply(
           "not_found",
@@ -260,13 +276,30 @@ export async function chat(
       requireThat(doc.view.summary, "INTERNAL_ERROR");
       const evidence = chatEvidence(doc.view.summary, doc.evidence, hit.items);
       if (!evidence.length) return reply("not_found", "I couldn't confirm this information in the document.");
-      const a = ChatAnswer.parse(await ai.answer(question, evidence, history));
+      const a = ChatAnswer.parse(await ai.answer(query, evidence, history));
       requireThat(
         a.evidenceIds.every((ref) =>
           evidence.some((x) => x.id === ref && !x.ambiguous),
         ),
         "INTERNAL_ERROR",
       );
+      if (target && a.kind !== "grounded") return reply(a.kind, a.text);
+      if (target && ai.translateAnswer) {
+        const maxSource = 1050;
+        if (a.text.length <= maxSource) {
+          try {
+            const translated = await ai.translateAnswer(a.text, target);
+            const locked = evidence.filter((item) => item.rowId !== null &&
+              a.evidenceIds.includes(item.id) && a.text.includes(item.quote));
+            if (translated && translated.length <= maxSource &&
+              locked.every((item) => translated.includes(item.quote))) {
+              return { ...a, text: translated, id: randomUUID() };
+            }
+          } catch { /* Preserve the supported English answer when translation is unavailable. */ }
+        }
+        const notice = target === "ur" ? "تصدیق شدہ ترجمہ دستیاب نہیں۔" : "Tasdeeq shuda tarjuma dastiyab nahi.";
+        return { ...a, text: a.text.length + notice.length + 1 <= 1200 ? a.text + "\n" + notice : a.text, id: randomUUID() };
+      }
       return { ...a, id: randomUUID() };
     });
     return ChatAnswer.parse(

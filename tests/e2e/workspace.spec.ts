@@ -17,7 +17,7 @@ async function fixture(page: Page) {
   const view = (): DocView => ({
     id: documentId, name: "Fictional Riverside.pdf", type: "discharge_summary", language: "en", stage, version, busy: false, events: [],
     summary: stage === "ready" ? {
-      overview: [], medications: [{ id: "med", rowId: "row-1", name, dosage: { ...ambiguous, id: "dose" }, frequency: { ...unavailable, id: "frequency" }, duration: { ...unavailable, id: "duration" } }],
+      overview: [{ ...name, id: "overview", value: "Discharge document", evidenceIds: ["name"] }], medications: [{ id: "med", rowId: "row-1", name, dosage: { ...ambiguous, id: "dose" }, frequency: { ...unavailable, id: "frequency" }, duration: { ...unavailable, id: "duration" } }],
       followUps: [], precautions: [], otherCare: [],
     } : null,
     evidence: stage === "ready" ? [evidence] : [], chat: answered ? [
@@ -76,6 +76,7 @@ test("responsive upload, stage progression, uncertainty, evidence and chat", asy
 
 test("rejects a non-PDF before enabling analysis", async ({ page }) => {
   await page.goto("/upload");
+  await expect(page.getByRole("button", { name: "Browse files" })).toBeEnabled();
   await page.locator('input[type="file"]').setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("fictional test") });
   await expect(page.getByRole("alert").filter({ hasText: "Choose a nonempty PDF" })).toBeVisible();
   await page.getByRole("checkbox").check();
@@ -109,4 +110,27 @@ test("live hosted Riverside browser workflow", async ({ page, browser }) => {
       await expect(page.getByRole("heading", { name: "Upload a document" })).toBeVisible();
     }
   }
+});
+
+test("switches a ready summary between languages without advancing it again", async ({ page }) => {
+  await fixture(page);
+  let translations = 0;
+  await page.route(`**${path}/translate`, (route) => {
+    translations++;
+    return route.fulfill({ json: { ok: true, data: {
+      texts: { overview: "ڈسچارج دستاویز" }, fallback: false,
+    } } });
+  });
+  await uploadSample(page);
+  let advanceCount = 0;
+  page.on("request", (request) => { if (request.url().endsWith("/advance")) advanceCount++; });
+  await page.locator("header select").selectOption("ur");
+  await expect(page.getByText("ڈسچارج دستاویز", { exact: true })).toBeVisible();
+  await expect(page.getByText("Metformin", { exact: true }).first()).toBeVisible();
+  await page.locator("header select").selectOption("en");
+  await expect(page.locator(".summary-column").getByText("Discharge document", { exact: true })).toBeVisible();
+  await page.locator("header select").selectOption("ur");
+  await expect(page.getByText("ڈسچارج دستاویز", { exact: true })).toBeVisible();
+  expect(translations).toBe(1);
+  expect(advanceCount).toBe(0);
 });

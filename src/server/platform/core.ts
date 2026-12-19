@@ -4,6 +4,8 @@ import { UploadFields, type ApiError, type Result } from "../../contracts";
 
 const statuses = {
   INVALID_INPUT: 400,
+  AUTH_REJECTED: 401,
+  AUTH_UNAVAILABLE: 503,
   NOT_PDF: 400,
   CORRUPT_PDF: 400,
   UNSUPPORTED_PDF: 400,
@@ -101,23 +103,23 @@ export function checkOrigin(r: Request) {
         r.headers.get("sec-fetch-site") === "same-origin"),
   );
 }
-export function readToken(r: Request) {
+export function readToken(r: Request, name = "caredoc_session") {
   const entries = (r.headers.get("cookie") ?? "")
     .split(";")
     .map((v) => v.trim())
-    .filter((v) => v.startsWith("caredoc_session="));
-  const token = entries[0]?.slice("caredoc_session=".length);
+    .filter((v) => v.startsWith(name + "="));
+  const token = entries[0]?.slice(name.length + 1);
   return entries.length === 1 && /^[a-f0-9]{64}$/.test(token)
     ? token
     : undefined;
 }
-export function cookie(token: string, expiry: number, secure: boolean) {
+export function cookie(token: string, expiry: number, secure: boolean, name = "caredoc_session") {
   const seconds = Math.max(
     0,
     Math.min(3600, Math.floor((expiry - Date.now()) / 1000)),
   );
   return (
-    "caredoc_session=" +
+    name + "=" +
     token +
     "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" +
     seconds +

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, FileText, Loader2, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { LanguageSelect, useLanguage } from "@/components/layout/language";
 import { DocView, type Claim, type DocView as Document } from "@/contracts";
 import { EvidenceDrawer } from "@/components/evidence/EvidenceDrawer";
 import { StageTimeline } from "@/components/stages/StageTimeline";
@@ -14,18 +15,20 @@ import { json, request, RequestError } from "@/lib/caredoc-client";
 const sections = [["overview", "Overview"], ["followUps", "Follow-up"], ["precautions", "Precautions"], ["otherCare", "Other care"]] as const;
 const fields = [["dosage", "Dose"], ["frequency", "Schedule"], ["duration", "Duration"]] as const;
 
-function ClaimValue({ claim, open }: { claim: Claim; open: (ids: string[]) => void }) {
+function ClaimValue({ claim, open, explanation }: { claim: Claim; open: (ids: string[]) => void; explanation?: string }) {
+  const { t } = useLanguage();
   return (
     <div className="claim">
-      <span className={claim.status === "uncertain" ? "review" : undefined}>{claim.status === "source_matched" ? claim.simplified ?? claim.value : claim.status === "uncertain" ? "Needs review" : "Not stated"}</span>
+      <span dir="auto" className={claim.status === "uncertain" ? "review" : undefined}>{claim.status === "source_matched" ? explanation ?? claim.simplified ?? claim.value : claim.status === "uncertain" ? t("Needs review") : t("Not stated")}</span>
       {claim.reason && <small>{claim.reason}</small>}
-      {claim.evidenceIds.length > 0 && <button className="text-button citation" type="button" onClick={() => open(claim.evidenceIds)}>View source <ArrowUpRight size={14} /></button>}
+      {claim.evidenceIds.length > 0 && <button className="text-button citation" type="button" onClick={() => open(claim.evidenceIds)}>{t("View source")} <ArrowUpRight size={14} /></button>}
     </div>
   );
 }
 
 export function DocumentWorkspace({ id }: { id: string }) {
   const router = useRouter();
+  const { language, t } = useLanguage();
   const [doc, setDoc] = useState<Document | null>(null);
   const [problem, setProblem] = useState<{ message: string; retry: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -33,6 +36,10 @@ export function DocumentWorkspace({ id }: { id: string }) {
   const [active, setActive] = useState(true);
   const [source, setSource] = useState<string[]>([]);
   const stop = useRef<AbortController | null>(null);
+  const [translations, setTranslations] = useState<Record<string, { texts: Record<string, string>; fallback: boolean }>>({});
+  const requested = useRef(new Set<string>());
+  const isReady = doc?.stage === "ready";
+  const translation = translations[language];
   const url = `/api/documents/${id}`;
 
   useEffect(() => {
@@ -78,6 +85,16 @@ export function DocumentWorkspace({ id }: { id: string }) {
     return () => controller.abort();
   }, [url, attempt]);
 
+  useEffect(() => {
+    if (!isReady || language === "en" || requested.current.has(language)) return;
+    requested.current.add(language);
+    const schema = z.object({ texts: z.record(z.string(), z.string()), fallback: z.boolean() });
+    request(url + "/translate", schema, json({ language })).then(
+      (result) => setTranslations((previous) => ({ ...previous, [language]: result })),
+      () => setTranslations((previous) => ({ ...previous, [language]: { texts: {}, fallback: true } })),
+    );
+  }, [isReady, language, url]);
+
   async function reset() {
     if (resetting) return;
     setResetting(true);
@@ -95,24 +112,26 @@ export function DocumentWorkspace({ id }: { id: string }) {
   const checkAgain = () => setAttempt((value) => value + 1);
   return (
     <main id="main" className="shell workspace">
-      <div className="workspace-top"><Link className="back-link" href="/"><ArrowLeft size={17} /> Home</Link><button className="button secondary" type="button" onClick={reset} disabled={resetting}><RotateCcw size={16} />{resetting ? "Resetting…" : "Reset session"}</button></div>
-      <div className="page-heading"><div className="workspace-type"><FileText size={16} /> DOCUMENT WORKSPACE</div><h1>{doc?.stage === "ready" ? "Document summary" : "Document analysis"}</h1>{doc && <p>{doc.name}</p>}</div>
-      {!doc && !problem && <p role="status" className="inline-status"><Loader2 size={18} className="spin" /> Opening your document…</p>}
-      {problem && <div className="alert" role="alert"><p>{problem.message}</p>{problem.retry && !active && <button type="button" className="button secondary" onClick={checkAgain}>Retry</button>}</div>}
-      {doc && <div className="panel timeline-panel"><StageTimeline events={doc.events} stage={doc.stage} busy={doc.busy} error={doc.error} />{active && doc.stage !== "ready" && doc.stage !== "failed" && <p className="inline-status" role="status"><Loader2 size={16} className="spin" /> Checking the next analysis step…</p>}</div>}
+      <div className="workspace-top"><Link className="back-link" href="/"><ArrowLeft size={17} /> {t("Home")}</Link><button className="button secondary" type="button" onClick={reset} disabled={resetting}><RotateCcw size={16} />{t(resetting ? "Resetting…" : "Reset session")}</button></div>
+      <div className="page-heading"><div className="workspace-type"><FileText size={16} /> {t("DOCUMENT WORKSPACE")}</div><h1>{t(doc?.stage === "ready" ? "Document summary" : "Document analysis")}</h1>{doc && <p>{doc.name}</p>}</div>
+      {!doc && !problem && <p role="status" className="inline-status"><Loader2 size={18} className="spin" /> {t("Opening your document…")}</p>}
+      {problem && <div className="alert" role="alert"><p>{t(problem.message)}</p>{problem.retry && !active && <button type="button" className="button secondary" onClick={checkAgain}>{t("Retry")}</button>}</div>}
+      {doc && <div className="panel timeline-panel"><StageTimeline label={t} events={doc.events} stage={doc.stage} busy={doc.busy} error={doc.error} />{active && doc.stage !== "ready" && doc.stage !== "failed" && <p className="inline-status" role="status"><Loader2 size={16} className="spin" /> {t("Checking the next analysis step…")}</p>}</div>}
       {doc?.summary && !resetting && (
         <div className="workspace-grid">
           <div className="summary-column">
-            <p className="fine-print">Source matched means the text supports the detail. Use this fictional demo for document explanation only.</p>
-            <section className="panel summary-panel"><h2>Medications</h2>{!doc.summary.medications.length && <p>No medications were extracted.</p>}
-              <div className="med-grid">{doc.summary.medications.map((med) => <article key={med.id} className="med-card"><h3><ClaimValue claim={med.name} open={setSource} /></h3><dl>{fields.map(([field, label]) => <div key={field}><dt>{label}</dt><dd><ClaimValue claim={med[field]} open={setSource} /></dd></div>)}</dl></article>)}</div>
+            <LanguageSelect />
+            {language !== "en" && <p role="status" className="fine-print">{!translation ? t("Translating the verified summary…") : translation.fallback ? t("Some verified wording is shown in the original language because a safe translation was unavailable.") : ""}</p>}
+            <p className="fine-print">{t("Source matched means the text supports the detail. Use this fictional demo for document explanation only.")}</p>
+            <section className="panel summary-panel"><h2>{t("Medications")}</h2>{!doc.summary.medications.length && <p>No medications were extracted.</p>}
+              <div className="med-grid">{doc.summary.medications.map((med) => <article key={med.id} className="med-card"><div className="med-name"><ClaimValue claim={med.name} open={setSource} /></div><dl>{fields.map(([field, label]) => <div key={field}><dt>{t(label)}</dt><dd><ClaimValue claim={med[field]} open={setSource} /></dd></div>)}</dl></article>)}</div>
             </section>
-            {sections.map(([key, label]) => <section className="panel summary-panel" key={key}><h2>{label}</h2>{doc.summary![key].length ? <ul className="claim-list">{doc.summary![key].map((claim) => <li key={claim.id}><ClaimValue claim={claim} open={setSource} /></li>)}</ul> : <p>No information found in this section.</p>}</section>)}
+            {sections.map(([key, label]) => <section className="panel summary-panel" key={key}><h2>{t(label)}</h2>{doc.summary![key].length ? <ul className="claim-list">{doc.summary![key].map((claim) => <li key={claim.id}><ClaimValue claim={claim} open={setSource} explanation={language === "en" ? undefined : translation?.texts[claim.id]} /></li>)}</ul> : <p>No information found in this section.</p>}</section>)}
           </div>
           <DocumentChat doc={doc} setDoc={setDoc} open={setSource} />
         </div>
       )}
-      {doc && <EvidenceDrawer open={source.length > 0} evidenceIds={source} evidence={doc.evidence} onClose={() => setSource([])} />}
+      {doc && <EvidenceDrawer open={source.length > 0} evidenceIds={source} evidence={doc.evidence} title={t("Source Evidence")} onClose={() => setSource([])} />}
     </main>
   );
 }

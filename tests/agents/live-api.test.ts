@@ -27,6 +27,7 @@ function request(op: Operation, method: string, cookie = "", body?: FormData | o
     upload: "/api/documents",
     read: documentPath,
     advance: `${documentPath}/advance`,
+    translate: documentPath + "/translate",
     chat: `${documentPath}/chat`,
   }[op];
   return fetch(new URL(path, origin), { ...options, redirect: "error" });

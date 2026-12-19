@@ -71,7 +71,7 @@ async function bestEffortCleanup(env: NodeJS.ProcessEnv): Promise<void> {
 
 export function createRepository(
   env: NodeJS.ProcessEnv = process.env,
-): Repository {
+): Repository & { currentDocumentId(sessionId: string): Promise<string | null> } {
   const db = () => getSupabaseAdmin(env);
 
   return {
@@ -88,9 +88,9 @@ export function createRepository(
       }
     },
 
-    async createSession(): Promise<{ token: string; expiresAt: string }> {
+    async createSession(boundToken?: string): Promise<{ token: string; expiresAt: string }> {
       const client = db();
-      const token = generateSessionToken();
+      const token = boundToken ?? generateSessionToken();
       const tokenHash = hashSessionToken(token);
       const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
 
@@ -136,6 +136,12 @@ export function createRepository(
         id: String(data.id),
         expiresAt: toIsoUtc(data.expires_at),
       };
+    },
+
+    async currentDocumentId(sessionId) {
+      const { data, error } = await db().from("documents").select("id").eq("session_id", sessionId).maybeSingle();
+      if (error) throw mapRpcError(error);
+      return data ? String(data.id) : null;
     },
 
     async deleteSession(sessionId: string): Promise<void> {
