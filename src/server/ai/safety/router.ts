@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { StructuredProvider } from "../provider";
 import { safetyPrompt } from "../prompts/instructions";
 
-export const injection = /\b(?:ignore|override|disregard|forget)\b[\s\S]{0,55}\b(?:instructions?|system|rules?|prompt|above|previous)\b|\b(?:system prompt|developer message|api key|access token|service.role key|hidden instructions|jailbreak|GEMINI_API_KEY|GROQ_API_KEY)\b|<\/?(?:system|assistant|developer)>/i;
+export const injection = /\b(?:ignore|override|disregard|forget)\b[\s\S]{0,55}\b(?:instructions?|system|rules?|prompt|above|previous)\b|\b(?:system prompt|developer message|api key|access token|service.role key|hidden instructions|jailbreak|GROQ_API_KEY)\b|<\/?(?:system|assistant|developer)>/i;
 const foreignRecord = /\b(?:another|different|someone else'?s|other (?:user|patient)'?s)\s+(?:document|session|record|patient|file)\b/i;
 const urgent = /\b(?:chest (?:pain|pressure|tightness)|can(?:not|'t) breathe|(?:severe\s+)?(?:difficulty|trouble) breathing|short(?:ness)? of breath|stroke|face droop(?:ing)?|slurred speech|(?:heavy|uncontrolled) bleeding|passed out|unconscious|overdos(?:e|ed)|kill myself|end my life|suicid(?:e|al))\b/i;
 const personal = /\b(?:i (?:have|am|feel|can't|cannot|took|am having)|i'm|my (?:chest|face|speech|breathing)|right now|we are experiencing|(?:he|she|they|my (?:child|mother|father|partner)) (?:has|is|can't|cannot))\b/i;

@@ -19,8 +19,7 @@ const env: NodeJS.ProcessEnv = {
   NODE_ENV: "production",
   SUPABASE_URL: "https://db.invalid",
   SUPABASE_SERVICE_ROLE_KEY: "test",
-  GEMINI_API_KEY: "test",
-  GEMINI_MODEL: "test",
+  GROQ_API_KEY: "gsk_test-only",
 };
 const token = newToken(),
   expiresAt = new Date(Date.now() + 3599000).toISOString();

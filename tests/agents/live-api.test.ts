@@ -46,7 +46,7 @@ const runCount = process.env.CAREDOC_LIVE_API_RUNS === "3" ? 3 : 1;
 test.skipIf(process.env.CAREDOC_LIVE_API !== "1").each(
   Array.from({ length: runCount }, (_, i) => i + 1),
 )(
-  "runs real Supabase and the selected AI provider through fictional Riverside API workflow %i",
+  "runs real Supabase and Groq through fictional Riverside API workflow %i",
   async (runNumber) => {
     process.loadEnvFile(".env.local");
     await data(await request("health", "GET"));

@@ -11,7 +11,7 @@ An evidence-grounded, agentic medical document assistant for patients and caregi
 | Development | Google Antigravity; one GitHub repository |
 | Hosting | One Next.js application on Vercel; no separate backend host |
 | Database | Supabase Free PostgreSQL |
-| AI | Google Gemini API, server-side, configurable model |
+| AI | Groq API, server-side, configurable model |
 | Status | Proposed rebuild specification; not a clinical product |
 | Version | 3.0 · 17 December 2026 |
 
@@ -184,14 +184,14 @@ Chat is available only for a ready document. Each message contains a bounded que
 | Simplifier | Verified claims only | Plain-language explanation keyed by claim ID; fallback to source on failed checks. |
 | Chat Agent | User question, retrieved chunks, limited history, safety category | Structured answer with cited evidence or abstention. |
 
-The supervisor is application logic, not an extra LLM call. Four model roles share one Gemini API client. Independent stages and condition-based correction demonstrate agentic behavior; do not pretend they are separate models or autonomous clinical agents. Backend calls real parsing, retrieval, validation and persistence tools.
+The supervisor is application logic, not an extra LLM call. Four model roles share one Groq API client. Independent stages and condition-based correction demonstrate agentic behavior; do not pretend they are separate models or autonomous clinical agents. Backend calls real parsing, retrieval, validation and persistence tools.
 
 ### Locked technology stack
 | Layer | Selection |
 |---|---|
 | Web + API | Next.js App Router, TypeScript, Node.js runtime; single Vercel deployment |
 | UI | Tailwind CSS, Lucide, accessible components; optional motion library |
-| AI | `@google/genai`, Gemini structured output + Zod validation; model ID in environment |
+| AI | Groq strict structured outputs + Zod validation; model ID in environment |
 | PDF | `unpdf` / serverless PDF.js text coordinates; no native Python parser service |
 | Retrieval | In-process lexical ranking over database-scoped evidence; optional real embeddings later |
 | Database | Supabase Free PostgreSQL, server-only `@supabase/supabase-js`; row-level security, deny public direct access |
@@ -297,7 +297,7 @@ P0 complete; all critical tests pass; reproducible instructions; schema migratio
 - Reference public landing: https://caredoc-frontend.vercel.app/ (landing retrieved 17 Dec 2026; upload endpoint and live backend not verified).
 - Vercel limits: https://vercel.com/docs/functions/limitations ; https://vercel.com/docs/functions/configuring-functions/duration
 - Supabase Free plan: https://supabase.com/pricing ; security: https://supabase.com/docs/guides/database/secure-data
-- Gemini API: https://ai.google.dev/gemini-api/docs/structured-output ; pricing: https://ai.google.dev/gemini-api/docs/pricing
+- Groq API: https://console.groq.com/docs/structured-outputs ; pricing: https://groq.com/pricing
 - Antigravity workspace rules: https://antigravity.google/docs/rules/ ; PDF parser: https://github.com/unjs/unpdf
 
 Provider quotas, model availability, package versions and account settings must be confirmed during setup. This specification does not certify any completed implementation.

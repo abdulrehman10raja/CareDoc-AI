@@ -3,8 +3,7 @@ import { beforeAll, describe, expect, test, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { DocView, Evidence } from "../../src/contracts";
 import { createAgents } from "../../src/server/ai";
-import { createGeminiProvider, type AgentContext, type Generate } from "../../src/server/ai/provider";
-import { z } from "zod";
+import type { AgentContext, Generate } from "../../src/server/ai/provider";
 import { buildEvidence } from "../../src/server/evidence";
 import { detectSections, extractMedicationTable, extractPdfText } from "../../src/server/pdf";
 import { retrieveEvidence } from "../../src/server/retrieval";
@@ -18,12 +17,11 @@ type Input = {
   slots?: Array<{ id: string; sources: Evidence[] }>;
   proposals?: Proposal[];
 };
-const fake = { GEMINI_API_KEY: "test-only", GEMINI_MODEL: "gemini-test" };
+const fake = { GROQ_API_KEY: "gsk_test-only" };
 
 function setup(respond?: (prompt: string, input: Input) => unknown) {
-  const generate = vi.fn<Generate>().mockImplementation(async (request) => {
-    const prompt = String(request.config?.systemInstruction);
-    const input = JSON.parse(String(request.contents)) as Input;
+  const generate = vi.fn<Generate>().mockImplementation(async (_config, prompt, contents) => {
+    const input = JSON.parse(contents) as Input;
     const supplied = respond?.(prompt, input);
     if (supplied !== undefined) return { text: JSON.stringify(supplied) };
     const claims = (input.slots ?? []).map(({ id, sources }) => {
@@ -226,7 +224,7 @@ describe("safety and chat", () => {
     }));
     await expect(agents.answer("What does the document say about follow-up?", evidence, history))
       .resolves.toMatchObject({ kind: "not_found" });
-    const serialized = String(generate.mock.calls[0][0].contents);
+    const serialized = generate.mock.calls[0][2];
     const input = JSON.parse(serialized);
     expect(serialized.length).toBeLessThanOrEqual(12_000);
     expect(input.evidence.length).toBeGreaterThan(0);
@@ -397,29 +395,4 @@ describe("fictional Riverside evaluation", () => {
     expect(retrieve).toHaveBeenLastCalledWith(evidence, question, priorMessages.slice(-12));
   });
 
-  test.skipIf(process.env.CAREDOC_LIVE_GEMINI !== "1")("calls Gemini for a structured smoke test and the Riverside fixture", async () => {
-    process.loadEnvFile(".env.local");
-    let calls = 0;
-    const context = {
-      signal: AbortSignal.timeout(140_000),
-      timeoutMs: 20_000,
-      beforeProviderCall: async () => {
-        if (++calls > 12) throw new Error("Live evaluation call cap exceeded.");
-      },
-    };
-    const smoke = await createGeminiProvider(context).generate(
-      z.strictObject({ ready: z.literal(true) }), "Return a JSON object with ready set to true.", {}, 1024,
-    );
-    expect(smoke).toEqual({ ready: true });
-    const agents = createAgents(context);
-    await evaluate(agents);
-    const question = "What does the document say about the endocrinology appointment?";
-    const matches = retrieveEvidence(evidence, question);
-    expect(matches.sufficient).toBe(true);
-    const answer = await agents.answer(question, matches.items, []);
-    expect(answer.kind).toBe("grounded");
-    expect(answer.text).toMatch(/October 3, 2026/i);
-    expect(answer.evidenceIds.every((id) => matches.items.some((item) => item.id === id))).toBe(true);
-    expect(calls).toBeGreaterThanOrEqual(3);
-  }, 145_000);
 });
