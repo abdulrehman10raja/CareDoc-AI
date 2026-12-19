@@ -171,6 +171,41 @@ export async function advance(
     throw e;
   }
 }
+const medicationFields = ["name", "dosage", "frequency", "duration"] as const;
+
+function chatEvidence(summary: Summary, scoped: Evidence[], retrieved: Evidence[]): Evidence[] {
+  const byId = new Map(scoped.map((item) => [item.id, item]));
+  const names = new Map<string, Evidence>();
+  const matched = new Set<string>();
+  for (const medication of summary.medications) {
+    for (const field of medicationFields) {
+      const claim = medication[field];
+      if (claim.status !== "source_matched") continue;
+      for (const id of claim.evidenceIds) {
+        const source = byId.get(id);
+        if (!source || source.ambiguous || source.rowId !== medication.rowId ||
+          source.field !== field || source.quote !== claim.value) continue;
+        matched.add(id);
+        if (field === "name") names.set(medication.rowId, source);
+      }
+    }
+  }
+  const result = new Map<string, Evidence>();
+  for (const item of retrieved) {
+    if (item.rowId === null) {
+      result.set(item.id, item);
+      continue;
+    }
+    const name = names.get(item.rowId);
+    if (!name) continue;
+    // Cite the verified name instead of exposing raw row text containing
+    // unreviewed cells. Retain only fields confirmed by the verifier.
+    result.set(name.id, name);
+    if (matched.has(item.id)) result.set(item.id, item);
+  }
+  return [...result.values()].slice(0, 6);
+}
+
 export async function chat(
   s: Services,
   db: Repository,
@@ -204,7 +239,11 @@ export async function chat(
           "refused",
           "I can explain what the document says, but cannot diagnose or advise changing treatment. Please check with a qualified clinician or pharmacist.",
         );
-      const history = doc.view.chat.slice(-4);
+      const lastMessage = doc.view.chat.at(-1);
+      // The chat claim persists the current user question before returning the document.
+      const priorMessages = lastMessage?.role === "user" && lastMessage.text === question
+        ? doc.view.chat.slice(0, -1) : doc.view.chat;
+      const history = priorMessages.slice(-12);
       const hit = parser.retrieveEvidence(doc.evidence, question, history);
       if (!hit.sufficient || !hit.items.length)
         return reply(
@@ -218,10 +257,13 @@ export async function chat(
           ),
         "INTERNAL_ERROR",
       );
-      const a = ChatAnswer.parse(await ai.answer(question, hit.items, history));
+      requireThat(doc.view.summary, "INTERNAL_ERROR");
+      const evidence = chatEvidence(doc.view.summary, doc.evidence, hit.items);
+      if (!evidence.length) return reply("not_found", "I couldn't confirm this information in the document.");
+      const a = ChatAnswer.parse(await ai.answer(question, evidence, history));
       requireThat(
         a.evidenceIds.every((ref) =>
-          hit.items.some((x) => x.id === ref && !x.ambiguous),
+          evidence.some((x) => x.id === ref && !x.ambiguous),
         ),
         "INTERNAL_ERROR",
       );
