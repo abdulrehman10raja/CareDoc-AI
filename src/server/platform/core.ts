@@ -68,8 +68,14 @@ export function failure(e: unknown) {
   const error = safeError(e);
   const status = statuses[error.code as Code];
   const response = send({ ok: false, error }, status);
-  if (status === 429 || (status === 503 && error.retryable))
+  if (error.code === "AI_QUOTA") {
+    // The database reserves calls against the current UTC calendar date.
+    const reset = new Date();
+    reset.setUTCHours(24, 0, 0, 0);
+    response.headers.set("Retry-After", reset.toUTCString());
+  } else if (status === 429 || (status === 503 && error.retryable)) {
     response.headers.set("Retry-After", "60");
+  }
   return response;
 }
 export const sha256 = (data: Uint8Array | string) =>

@@ -6,6 +6,7 @@ import { advance, chat } from "../../src/server/platform/pipeline";
 import {
   config,
   Fault,
+  failure,
   newToken,
   sha256,
   sampleHash,
@@ -82,6 +83,17 @@ test("token format, randomness and hashing", () => {
 test("config rejects missing and excessive limits", () => {
   expect(() => config({ NODE_ENV: "test" })).toThrow();
   expect(() => config({ ...env, MAX_DAILY_AI_CALLS: "61" })).toThrow();
+});
+test("the shared quota reports the UTC rollover and provider rate limits stay separate", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-19T23:59:59.500Z"));
+    expect(failure(new Fault("AI_QUOTA")).headers.get("Retry-After"))
+      .toBe("Sun, 20 Dec 2026 00:00:00 GMT");
+    expect(failure(new Fault("RATE_LIMIT")).headers.get("Retry-After")).toBe("60");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 test("cookie protected and token absent from JSON", async () => {
   const res = await handle(
