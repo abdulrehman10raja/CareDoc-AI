@@ -68,7 +68,9 @@ export function createProvider(context: AgentContext, options: ProviderOptions =
         } catch (error) {
           const status = error instanceof GroqError ? error.status : undefined;
           // Never immediately spend another reservation on a Groq rate limit.
-          if (status === 429) throw new Fault("RATE_LIMIT");
+          if (error instanceof GroqError && error.status === 429) {
+            throw new Fault("RATE_LIMIT", error.retryAfter);
+          }
           const timeout = signal.aborted || status === 408 || status === 504;
           const transient = timeout || (status !== undefined && transientStatuses.has(status)) ||
             (error instanceof TypeError && error.message === "fetch failed");

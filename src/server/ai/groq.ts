@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { GroqConfig } from "./config";
 
 export class GroqError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly retryAfter?: number) {
     super("Groq request failed");
   }
 }
@@ -49,8 +49,14 @@ export async function groqCompletion(
     }),
   });
   if (!response.ok) {
+    const header = response.headers.get("retry-after");
+    const seconds = header?.trim() ? Number(header) : NaN;
+    const retryAfter = response.status === 429 && Number.isFinite(seconds) &&
+      seconds > 0 && Number.isSafeInteger(Math.ceil(seconds))
+      ? Math.ceil(seconds)
+      : undefined;
     await response.body?.cancel().catch(() => {});
-    throw new GroqError(response.status);
+    throw new GroqError(response.status, retryAfter);
   }
   const parsed = completion.safeParse(await response.json());
   if (!parsed.success) throw new GroqError(422);

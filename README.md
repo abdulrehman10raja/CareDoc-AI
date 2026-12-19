@@ -1,6 +1,8 @@
 # CareDoc AI
 
-CareDoc AI is a Next.js demonstration that turns a fictional discharge PDF into a source-linked summary and document Q&A. It uses Supabase for expiring document sessions, a PDF parser for evidence, and Groq for document-grounded processing. The public demo accepts the bundled Riverside PDF only.
+CareDoc AI is a Next.js demonstration that turns a fictional discharge PDF into a source-linked summary and document Q&A. It uses Supabase for expiring document sessions, a PDF parser for evidence, and Groq for document-grounded processing. The public demo accepts the Riverside sample and any additional fictional PDFs explicitly approved by the operator.
+
+To approve a synthetic PDF, review its full contents for fictional-only data. Get its SHA-256 hash with `Get-FileHash -Algorithm SHA256 -LiteralPath 'synthetic.pdf'`. Add the hash to the server-side `APPROVED_SYNTHETIC_PDF_SHA256` variable. Separate up to 32 hashes with commas. Restart locally or redeploy the target preview. Any change to the PDF bytes requires fresh approval. Existing file limits, session isolation and the shared AI budget still apply.
 
 ## Local setup
 

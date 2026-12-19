@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { createAgents } from "../../src/server/ai";
 import { createProvider } from "../../src/server/ai/provider";
-import { config, Fault } from "../../src/server/platform/core";
+import { config, failure, Fault } from "../../src/server/platform/core";
 
 vi.mock("server-only", () => ({}));
 afterEach(() => vi.unstubAllGlobals());
@@ -29,6 +29,14 @@ function setup(settings: Record<string, string> = env) {
 }
 
 describe("server-side Groq provider with mocked HTTP", () => {
+  test("reports Groq's retry delay without retrying or spending another reservation", async () => {
+    const { run, fetch, beforeProviderCall } = setup();
+    fetch.mockResolvedValue(new Response(null, { status: 429, headers: { "Retry-After": "78.4" } }));
+    const result = await run().then(() => { throw new Error("Expected a rate limit"); }, failure);
+    expect(result.status).toBe(429);
+    expect(result.headers.get("Retry-After")).toBe("79");
+    expect(beforeProviderCall).toHaveBeenCalledTimes(1);
+  });
   test("uses the selected credentials for platform validation and the agent factory", async () => {
     expect(config({
       NODE_ENV: "test", SUPABASE_URL: "https://example.invalid",
