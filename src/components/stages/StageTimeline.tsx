@@ -8,6 +8,7 @@ import {
 import type { ApiError, Stage, StageEvent } from "../../contracts";
 
 export type StageTimelineProps = {
+  label?: (text: string) => string;
   events: StageEvent[];
   stage: Stage;
   busy: boolean;
@@ -209,6 +210,7 @@ export function StageTimeline({
   stage,
   busy,
   error,
+  label = (text) => text,
 }: StageTimelineProps) {
   const cards = buildTimelineCards(events, stage);
 
@@ -220,18 +222,18 @@ export function StageTimeline({
 
   return (
     <section
-      aria-label="Document processing timeline"
+      aria-label={label("Document processing timeline")}
       className="w-full max-w-full rounded-2xl border border-[#102A3A]/10 bg-[#F5F9FA] p-4 font-sans text-[#102A3A]"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-[#102A3A]">
-          Processing stages
+          {label("Processing stages")}
         </h2>
         <p
           aria-live="polite"
           className="text-sm font-medium text-[#065E63]"
         >
-          {liveStatus}
+          {label(liveStatus)}
         </p>
       </div>
 
@@ -241,7 +243,7 @@ export function StageTimeline({
           className="mb-3 flex items-start gap-2 rounded-xl border border-[#B42318]/30 bg-[#FEF3F2] p-3 text-sm text-[#B42318]"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 break-words">{error.message}</span>
+          <span className="min-w-0 break-words">{label(error.message)}</span>
         </div>
       ) : null}
 
@@ -261,20 +263,20 @@ export function StageTimeline({
                   isCorrect={card.key === "correct"}
                 />
                 <span className="truncate text-sm font-semibold">
-                  {card.label}
+                  {label(card.label)}
                 </span>
               </div>
               <span
                 className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${badgeStyles(card.state)}`}
               >
-                {stateBadgeText(card.state)}
+                {label(stateBadgeText(card.state))}
               </span>
             </div>
 
             {(card.message || card.elapsedMs !== null) && (
               <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-[#516574]">
                 {card.message ? (
-                  <span className="min-w-0 break-words">{card.message}</span>
+                  <span className="min-w-0 break-words">{label(card.message)}</span>
                 ) : (
                   <span />
                 )}

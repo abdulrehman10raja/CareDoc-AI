@@ -124,3 +124,25 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .med-grid { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .spin { animation: none; } }
+
+.language-select { display: inline-flex; width: fit-content; align-items: center; }
+.language-select select, .auth-panel input { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; background: white; color: var(--ink); }
+.field-row > div { display: grid; gap: 6px; font-size: .89rem; font-weight: 650; }
+.auth-page { max-width: 540px; }
+.auth-panel h1 { font-size: 1.8rem; font-weight: 720; margin-bottom: .8rem; }
+.auth-panel form, .auth-panel label { display: grid; gap: 10px; }
+.auth-panel form { margin-block: 18px; }
+.auth-panel .auth-links { margin-top: 16px; }
+.auth-links > a:not(.button) { color: var(--brand); text-decoration: underline; }
+.account-email { margin-bottom: 18px; text-align: start; overflow-wrap: anywhere; }
+.password-field .text-button { margin-top: 6px; }
+.med-name { font-weight: 750; margin-bottom: 12px; }
+html[dir="rtl"] body { font-family: "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif; }
+html[dir="rtl"] .hero h1, html[dir="rtl"] .page-heading h1 { letter-spacing: normal; line-height: 1.24; }
+html[dir="rtl"] .prompt-list button { text-align: start; }
+@media (max-width: 640px) {
+  .nav-links { flex-wrap: wrap; justify-content: flex-end; gap: 7px; padding-block: 5px; }
+  .nav-row { gap: 7px; }
+  .nav-links .button { display: none; }
+  .language-select select { max-width: 100%; }
+}

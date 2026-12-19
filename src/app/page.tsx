@@ -1,3 +1,4 @@
+import { Text } from "@/components/layout/language";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, FileText, MessagesSquare, ShieldCheck, UploadCloud } from "lucide-react";
 
@@ -13,10 +14,10 @@ export default function Home() {
       <section className="hero">
         <div>
           <p className="eyebrow"><span /> MEDICAL DOCUMENT DEMO</p>
-          <h1>Find the details in your <em>discharge notes.</em></h1>
-          <p className="hero-copy">Review medications and follow-up instructions, see the evidence behind each detail, and ask questions about the document.</p>
-          <div className="actions"><Link href="/upload?sample=1" className="button primary">Try the Riverside sample <ArrowRight size={18} /></Link><Link href="/upload" className="button secondary">Upload a PDF</Link></div>
-          <p className="fine-print"><ShieldCheck size={16} /> Fictional documents only. For demonstration, not medical advice.</p>
+          <h1><Text value="Find the details in your discharge notes." /></h1>
+          <p className="hero-copy"><Text value="Review medications and follow-up instructions, see the evidence behind each detail, and ask questions about the document." /></p>
+          <div className="actions"><Link href="/upload?sample=1" className="button primary"><Text value="Try the Riverside sample" /> <ArrowRight size={18} /></Link><Link href="/upload" className="button secondary"><Text value="Upload a PDF" /></Link></div>
+          <p className="fine-print"><ShieldCheck size={16} /> <Text value="Fictional documents only. For demonstration, not medical advice." /></p>
         </div>
         <div className="hero-visual" aria-label="From source document to evidence and questions">
           <div className="visual-caption"><span /> HOW CAREDOC WORKS</div>

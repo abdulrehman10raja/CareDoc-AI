@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   DocView,
   Evidence,
+  Lang,
   StageEvent,
   Summary,
 } from "../../contracts";
@@ -23,7 +24,7 @@ type Patch =
   | { stage: "ready"; summary: Summary };
 export interface Repository {
   ping(): Promise<boolean>;
-  createSession(): Promise<{ token: string; expiresAt: string }>;
+  createSession(boundToken?: string): Promise<{ token: string; expiresAt: string }>;
   getSession(token: string): Promise<Session | null>;
   deleteSession(sessionId: string): Promise<void>;
   createDocument(
@@ -87,6 +88,9 @@ export interface Parser {
   ): { items: Evidence[]; score: number; sufficient: boolean };
 }
 export interface Agents {
+  translateSummary?(summary: Summary, language: Exclude<Lang, "en">): Promise<{ texts: Record<string, string>; fallback: boolean }>;
+  normalizeQuestion?(question: string): Promise<{ kind: "allow" | "refused" | "urgent"; english: string }>;
+  translateAnswer?(text: string, language: Exclude<Lang, "en">): Promise<string | undefined>;
   extract(items: Evidence[]): Promise<unknown>;
   verify(
     candidate: unknown,

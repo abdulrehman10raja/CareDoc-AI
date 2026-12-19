@@ -298,7 +298,7 @@ export function EvidenceDrawer({
                         )}
                       </div>
 
-                      <blockquote className="mt-3 rounded-lg border border-slate-200/80 bg-white/90 px-3.5 py-2.5 font-sans text-sm leading-relaxed whitespace-pre-wrap break-words text-slate-900 [overflow-wrap:anywhere]">
+                      <blockquote dir="auto" className="mt-3 rounded-lg border border-slate-200/80 bg-white/90 px-3.5 py-2.5 font-sans text-sm leading-relaxed whitespace-pre-wrap break-words text-slate-900 [overflow-wrap:anywhere]">
                         {item.quote}
                       </blockquote>
 

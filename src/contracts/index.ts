@@ -48,12 +48,12 @@ export const DocView = z.strictObject({
   error: ApiError.nullable()
 }).refine(d => d.stage === "ready" ? d.summary !== null : d.summary === null && !d.evidence.length)
 export const ChatRequest = z.strictObject({
-  question: z.string().trim().min(1).max(600), requestId: z.uuid()
+  question: z.string().trim().min(1).max(600), requestId: z.uuid(), language: Lang.optional()
 })
 export const AdvanceRequest = z.strictObject({ expectedVersion: z.int().positive() })
 export const SessionRequest = z.strictObject({})
 export const UploadFields = z.strictObject({
-  type: DocType, language: z.literal("en"), fictionalConfirmed: z.literal("true")
+  type: DocType, language: Lang, fictionalConfirmed: z.literal("true")
 })
 export type Result<T> = { ok: true; data: T } | { ok: false; error: ApiError }
 
