@@ -3,7 +3,7 @@ import { defineConfig } from "@playwright/test";
 const hosted = process.env.CAREDOC_BROWSER_ORIGIN;
 if (hosted) {
   const origin = new URL(hosted);
-  if (origin.protocol !== "https:" || !/^caredoc-ai(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(origin.hostname)) {
+  if (origin.protocol !== "https:" || !/^caredoc-ai(?:-[a-z0-9-]+)?\.vercel\.app$|^caredoc-[a-z0-9-]+-abdul-rehman19\.vercel\.app$/i.test(origin.hostname)) {
     throw new Error("The hosted browser test requires an HTTPS CareDoc-AI Vercel origin.");
   }
 }

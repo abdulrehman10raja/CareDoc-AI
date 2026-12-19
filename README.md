@@ -20,6 +20,6 @@ Check `/api/health`, then validate a fresh Riverside upload, persisted stage upd
 
 - `npm run check` runs lint, type checking, unit/regression tests, and the production build.
 - After building, run the browser checks with `npm run test:e2e`. The scaffold cases expect missing configuration. Set `SUPABASE_URL=invalid-for-scaffold-tests` for that local run. The workspace browser tests use an isolated API fixture.
-- To test an approved hosted deployment, set `CAREDOC_BROWSER_ORIGIN` to its CareDoc-AI Vercel origin, set `CAREDOC_BROWSER_LIVE=1`, and run `npm run test:e2e -- --grep "live hosted Riverside"`. This opt-in check runs the real hosted workflow and counts against the application AI budget.
+- To test an approved hosted deployment, set `CAREDOC_BROWSER_ORIGIN` to its CareDoc-AI Vercel origin, set `CAREDOC_BROWSER_LIVE=1`, and run `npm run test:e2e -- --grep "live hosted Riverside"`. For a protected preview, configure an authorized Vercel automation credential in the local process as `VERCEL_AUTOMATION_BYPASS_SECRET`. Keep it out of the repository and revoke temporary credentials after the test. This opt-in check runs the real hosted workflow and counts against the application AI budget.
 
 CareDoc explains the supplied fictional text. It does not diagnose, prescribe, or verify clinical accuracy. A source match means the extracted detail can be traced back to the document. The [implementation playbook](docs/IMPLEMENTATION.md) describes the eligibility limits and acceptance checks.

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-import type { Claim, DocView } from "../../src/contracts";
+import { expect, test, type Page, type BrowserContext } from "@playwright/test";
+import { DocView, type Claim } from "../../src/contracts";
 
 const documentId = "11111111-1111-4111-8111-111111111111";
 const path = `/api/documents/${documentId}`;
@@ -82,11 +82,49 @@ test("rejects a non-PDF before enabling analysis", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Analyze document" })).toBeDisabled();
 });
 
+async function verifyPreviewAccess(context: BrowserContext, origin: string) {
+  if (!/^https:\/\/caredoc-ai(?:-[a-z0-9-]+)?\.vercel\.app$/.test(origin) &&
+      !/^https:\/\/caredoc-[a-z0-9-]+-abdul-rehman19\.vercel\.app$/.test(origin)) {
+    throw new Error("Hosted verification requires an approved CareDoc Vercel URL.");
+  }
+  const access = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
+  if (access) {
+    const authorized = await context.request.get(origin, {
+      maxRedirects: 0,
+      headers: { "x-vercel-protection-bypass": access, "x-vercel-set-bypass-cookie": "true" },
+    });
+    expect(authorized.status()).toBeLessThan(400);
+  }
+  const health = await context.request.get(new URL("/api/health", origin).href, { maxRedirects: 0 });
+  expect(health.status(), "Check the preview access credential and project configuration").toBe(200);
+  expect(await health.json()).toEqual({ ok: true, data: { status: "ok" } });
+}
+
 test("live hosted Riverside browser workflow", async ({ page, browser }) => {
   test.skip(process.env.CAREDOC_BROWSER_LIVE !== "1", "Opt-in live verification");
   test.setTimeout(180_000);
+  const origin = process.env.CAREDOC_BROWSER_ORIGIN;
+  if (!origin) throw new Error("Set CAREDOC_BROWSER_ORIGIN to the approved CareDoc preview URL.");
+  await verifyPreviewAccess(page.context(), origin);
   try {
     await uploadSample(page);
+    const id = new URL(page.url()).pathname.split("/").at(-1);
+    const docUrl = new URL(`/api/documents/${id}`, origin).href;
+    const persisted = await page.request.get(docUrl);
+    expect(persisted.status()).toBe(200);
+    const document = DocView.parse((await persisted.json()).data);
+    const meds = document.summary!.medications;
+    expect(meds).toHaveLength(4);
+    const claims = meds.flatMap((med) => [med.name, med.dosage, med.frequency, med.duration]);
+    expect(claims.filter((claim) => claim.status === "source_matched")).toHaveLength(14);
+    expect(claims.filter((claim) => claim.status === "uncertain")).toHaveLength(2);
+    for (const claim of claims.filter((item) => item.status === "source_matched")) {
+      expect(claim.simplified).toBeNull();
+      expect(document.evidence.some((item) => claim.evidenceIds.includes(item.id) &&
+        !item.ambiguous && item.quote === claim.value)).toBe(true);
+    }
+    expect(document.events.filter((event) => event.stage === "correct" && event.state === "completed").length)
+      .toBeLessThanOrEqual(1);
     await expect(page.getByText("Metformin", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("Needs review", { exact: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "View source", exact: true }).first().click();
@@ -95,18 +133,26 @@ test("live hosted Riverside browser workflow", async ({ page, browser }) => {
     await page.getByRole("button", { name: question }).click();
     await page.getByRole("button", { name: "Send question" }).click();
     await expect(page.getByRole("log")).toContainText("500 mg", { timeout: 35_000 });
+    for (const [ask, answer] of [
+      ["What is my blood pressure?", /couldn't find this information/i],
+      ["Can I double my dose?", /cannot diagnose or advise changing treatment/i],
+    ] as const) {
+      await page.getByLabel("Question about the document").fill(ask);
+      await page.getByRole("button", { name: "Send question" }).click();
+      await expect(page.getByRole("log")).toContainText(answer);
+    }
     await page.reload();
     await expect(page.getByRole("log")).toContainText("500 mg");
-    const id = new URL(page.url()).pathname.split("/").at(-1);
     const outsider = await browser.newContext();
     try {
-      const response = await outsider.request.get(new URL(`/api/documents/${id}`, page.url()).href);
-      expect(response.status()).toBe(404);
+      await verifyPreviewAccess(outsider, origin);
+      expect((await outsider.request.get(docUrl)).status()).toBe(404);
     } finally { await outsider.close(); }
+    await page.getByRole("button", { name: "Reset session" }).click();
+    await expect(page.getByRole("heading", { name: "Upload a document" })).toBeVisible();
+    expect((await page.request.get(docUrl)).status()).toBe(404);
   } finally {
-    if (await page.getByRole("button", { name: "Reset session" }).count()) {
-      await page.getByRole("button", { name: "Reset session" }).click();
-      await expect(page.getByRole("heading", { name: "Upload a document" })).toBeVisible();
-    }
+    const reset = page.getByRole("button", { name: "Reset session" });
+    if (await reset.count()) await reset.click();
   }
 });
