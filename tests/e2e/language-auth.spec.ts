@@ -45,3 +45,20 @@ test("shows password, handles invalid sign-in, and confirms a reset email reques
   await page.getByRole("button", { name: "Send reset email" }).click();
   await expect(page.getByText("Check your email to continue.")).toBeVisible();
 });
+
+test("pending email offers resend without forwarding the password", async ({ page }) => {
+  await page.route("**/api/auth/sign-in", route => route.fulfill({
+    status: 403, json: { ok: false, error: { code: "EMAIL_UNCONFIRMED", message: "confirm", retryable: false } },
+  }));
+  await page.route("**/api/auth/resend", route => {
+    expect(route.request().postDataJSON()).toEqual({ email: "fixture@example.test" });
+    return route.fulfill({ json: { ok: true, data: { confirmation: true } } });
+  });
+  await page.goto("/sign-in");
+  await page.getByLabel("Email address").fill("fixture@example.test");
+  await page.getByLabel("Password", { exact: true }).fill("fictional-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator("form").getByRole("alert")).toContainText("Confirm your email");
+  await page.getByRole("button", { name: "Resend confirmation email" }).click();
+  await expect(page.getByRole("status")).toContainText("newest confirmation link");
+});
