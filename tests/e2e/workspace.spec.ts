@@ -59,6 +59,12 @@ test("responsive upload, stage progression, uncertainty, evidence and chat", asy
   await page.setViewportSize({ width: 375, height: 860 });
   await fixture(page);
   await uploadSample(page);
+  const sections = page.getByRole("navigation", { name: "Summary sections" });
+  await sections.getByRole("link", { name: "Follow-up" }).click();
+  await expect(page).toHaveURL(/#followUps$/);
+  await expect(page.locator("#followUps")).toBeInViewport();
+  await sections.getByRole("link", { name: "Medications" }).click();
+  await expect(page.locator("#medications")).toBeInViewport();
   await expect(page.getByText("Needs review", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole("button", { name: "View source", exact: true }).first().click();

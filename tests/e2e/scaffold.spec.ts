@@ -44,3 +44,19 @@ test("cross-origin session mutation fails", async ({ request }) => {
 test("malformed document ID", async ({ request }) => {
   expect((await request.get("/api/documents/demo")).status()).toBe(404);
 });
+
+test("mobile navigation opens the FAQ and returns to upload", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  const menu = page.getByRole("button", { name: "Menu" });
+  await menu.click();
+  await page.getByRole("link", { name: "FAQs" }).click();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  const first = page.locator("#faq summary").first();
+  await expect(first).toBeInViewport();
+  await first.click();
+  await expect(page.locator("#faq details").first()).toContainText("Never upload personal health information");
+  await expect(page.locator("#faq details p").first()).toBeVisible();
+  await page.getByRole("link", { name: "Upload a PDF", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Upload a document" })).toBeVisible();
+});

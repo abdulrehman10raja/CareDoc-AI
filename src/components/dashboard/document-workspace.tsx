@@ -148,19 +148,27 @@ export function DocumentWorkspace({ id }: { id: string }) {
         </div>
       ))}
       {doc?.summary && !resetting && (
+        <>
+        <nav className="summary-nav" aria-label={t("Summary sections")}>
+          <a href="#medications"><Pill size={16}/>{t("Medications")}</a>
+          {sections.map(([key, title]) => {
+            const Icon = icons[key];
+            return <a key={key} href={"#" + key}><Icon size={16}/>{t(title)}</a>;
+          })}
+          <a className="jump-chat" href="#chat"><MessagesSquare size={16}/>{t("Ask this document")}</a>
+        </nav>
         <div className="workspace-grid">
           <div className="summary-column">
-            <a className="button secondary jump-chat" href="#chat"><MessagesSquare size={18}/>{t("Ask this document")}</a>
             {language !== "en" && (!translation || translation.fallback) && <p role="status" className="fine-print">{!translation ? t("Translating the verified summary…") : translation.fallback ? t("Some verified wording is shown in the original language because a safe translation was unavailable.") : ""}</p>}
             <p className="fine-print">{t("Source matched means the text supports the detail. Use this fictional demo for document explanation only.")}</p>
-            <section className="panel summary-panel"><h2><Pill size={22}/>{t("Medications")}</h2>{!doc.summary.medications.length && <p>{t("No medications were extracted.")}</p>}
+            <section id="medications" className="panel summary-panel"><h2><Pill size={22}/>{t("Medications")}</h2>{!doc.summary.medications.length && <p>{t("No medications were extracted.")}</p>}
               <div className="med-grid">{doc.summary.medications.map((med) => <article key={med.id} className="med-card"><div className="med-name"><ClaimValue claim={med.name} open={setSource} /></div><dl>{fields.map(([field, label]) => <div key={field}><dt>{t(label)}</dt><dd><ClaimValue claim={med[field]} open={setSource} /></dd></div>)}</dl></article>)}</div>
             </section>
             {sections.map(([key, label]) => {
               const Icon = icons[key];
               const claims = doc.summary![key];
               return (
-                <section className={`panel summary-panel ${key}`} key={key}>
+                <section id={key} className={`panel summary-panel ${key}`} key={key}>
                   <h2><Icon size={22}/>{t(label)}</h2>
                   {claims.length ? <ul className="claim-list">{claims.map((claim) => (
                     <li key={claim.id}>
@@ -173,6 +181,7 @@ export function DocumentWorkspace({ id }: { id: string }) {
           </div>
           <DocumentChat doc={doc} setDoc={setDoc} open={setSource} />
         </div>
+        </>
       )}
       {doc && <EvidenceDrawer open={source.length > 0} evidenceIds={source} evidence={doc.evidence} title={t("Source Evidence")} onClose={() => setSource([])} />}
     </main>

@@ -24,9 +24,11 @@ export function SiteHeader() {
           </button>
         </div>
         <div id="navigation" className="nav-links" data-open={open} onClick={() => setOpen(false)}>
+          <Link href="/"><Text value="Home" /></Link>
           <Link href="/#how-it-works"><Text value="How it works" /></Link>
+          <Link href="/#faq"><Text value="FAQs" /></Link>
           <Link href="/upload"><Text value="Open workspace" /></Link>
-          <Link className="mobile-account" href="/account" prefetch={false}><Text value="Account" /></Link>
+          <Link className="mobile-account" href="/account" prefetch={false}><UserRound size={18}/><Text value="Account" /></Link>
         </div>
       </nav>
     </header>

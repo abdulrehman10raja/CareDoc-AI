@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { Eye, EyeOff, KeyRound, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -69,7 +70,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
       report(error, String(values.email));
     } finally { setPending(false); }
   }
-  return <main id="main" className="shell page-narrow auth-page">
+  return <main id="main" className="shell auth-page">
+    <div className="auth-visual"><Image src="/images/review.webp" fill alt="" unoptimized /></div>
     <section className="panel auth-panel">
       <KeyRound aria-hidden="true" size={30}/>
       <h1>{t(action)}</h1>
@@ -121,7 +123,8 @@ export function AccountDashboard() {
     } catch { setError(true); }
     finally { setPending(false); }
   }
-  return <main id="main" className="shell page-narrow auth-page">
+  return <main id="main" className="shell auth-page">
+    <div className="auth-visual"><Image src="/images/review.webp" fill alt="" unoptimized /></div>
     {!info && error ? <p role="alert">{t("Account service unavailable. Try again later or continue as a guest.")}</p> : !info ? <p role="status">{t("Please wait…")}</p> : <section className="panel auth-panel">
       <UserRound aria-hidden="true" size={30}/>
       <h1>{t("Account")}</h1>
