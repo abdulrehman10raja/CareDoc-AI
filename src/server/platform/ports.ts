@@ -115,6 +115,7 @@ export interface Services {
   agents?: (context: {
     signal: AbortSignal;
     timeoutMs: number;
+    stageTimeoutMs?: number;
     beforeProviderCall: () => Promise<void>;
   }) => Agents;
 }

@@ -37,6 +37,41 @@ describe("server-side Groq provider with mocked HTTP", () => {
     expect(result.headers.get("Retry-After")).toBe("79");
     expect(beforeProviderCall).toHaveBeenCalledTimes(1);
   });
+  test("waits for a short cooldown and reserves exactly one retry", async () => {
+    const { run, fetch, beforeProviderCall } = setup();
+    fetch.mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "1" } }))
+      .mockResolvedValue(completion('{"answer":"yes"}'));
+    const start = performance.now();
+    await expect(run()).resolves.toEqual({ answer: "yes" });
+    expect(performance.now() - start).toBeGreaterThanOrEqual(1000);
+    expect(beforeProviderCall).toHaveBeenCalledTimes(2);
+    expect(beforeProviderCall.mock.invocationCallOrder[1]).toBeLessThan(fetch.mock.invocationCallOrder[1]);
+  }, 8000);
+
+  test("restricts each slot to its own clear evidence and restores original IDs", async () => {
+    const { agents, fetch } = setup();
+    const items = ["first", "second"].map((id, index) => ({
+      id, quote: "Instruction " + index, section: "Activity", page: 1,
+      field: null, rowId: null, ambiguous: index === 1, ambiguityReason: null,
+    }));
+    fetch.mockResolvedValueOnce(completion('{"s0":"first","s1":"none"}'))
+      .mockResolvedValueOnce(completion('{"s0":"supported","s1":"ambiguous"}'));
+    const candidate = await agents.extract(items);
+    expect(candidate).toMatchObject({ claims: [
+      { slot: "p:first", evidenceId: "first", value: "Instruction 0" },
+      { slot: "p:second", evidenceId: null, value: null },
+    ] });
+    const { summary } = await agents.verify(candidate, items);
+    expect(summary.otherCare).toMatchObject([
+      { status: "source_matched", evidenceIds: ["first"] },
+      { status: "uncertain", value: null },
+    ]);
+    for (const invalid of ['{"s0":"first"}', '{"s0":"second","s1":"none"}', '{"s0":"first","s1":"second"}']) {
+      fetch.mockResolvedValueOnce(completion(invalid));
+      await expect(agents.extract(items)).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" });
+    }
+  });
+
   test("uses the selected credentials for platform validation and the agent factory", async () => {
     expect(config({
       NODE_ENV: "test", SUPABASE_URL: "https://example.invalid",

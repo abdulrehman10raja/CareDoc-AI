@@ -36,6 +36,7 @@ async function abortable<T>(signal: AbortSignal, operation: () => Promise<T>): P
 
 export function createProvider(context: AgentContext, options: ProviderOptions = {}): StructuredProvider {
   const config = providerConfig.safeParse(options.env ?? process.env);
+  const started = performance.now();
   const send = options.generate ?? groqCompletion;
   return {
     async generate(schema, prompt, input, maxTokens = 8192) {
@@ -67,8 +68,14 @@ export function createProvider(context: AgentContext, options: ProviderOptions =
           response = await abortable(signal, () => send(settings, prompt, contents, responseJsonSchema, maxTokens, signal));
         } catch (error) {
           const status = error instanceof GroqError ? error.status : undefined;
-          // Never immediately spend another reservation on a Groq rate limit.
+          // Respect a short provider cooldown once, within the stage deadline.
           if (error instanceof GroqError && error.status === 429) {
+            const wait = (error.retryAfter ?? Infinity) * 1000 + 4000;
+            const deadline = context.stageTimeoutMs ?? 30000;
+            if (attempt === 0 && performance.now() - started + wait + context.timeoutMs < deadline) {
+              await abortable(context.signal, () => delay(wait, undefined, { signal: context.signal }));
+              continue; // Reserve again before sending the retry.
+            }
             throw new Fault("RATE_LIMIT", error.retryAfter);
           }
           const timeout = signal.aborted || status === 408 || status === 504;

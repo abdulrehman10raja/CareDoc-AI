@@ -36,18 +36,20 @@ async function timed<T>(
   requireThat(agents, "CONFIG_MISSING");
   const ctrl = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const stageTimeoutMs = chat ? 30000 : 70000;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(
       () => {
         ctrl.abort();
         reject(new Fault("STAGE_TIMEOUT"));
       },
-      chat ? 30000 : 70000,
+      stageTimeoutMs,
     );
   });
   try {
     const ai = agents({
       signal: ctrl.signal,
+      stageTimeoutMs,
       timeoutMs: chat ? 15000 : 20000,
       beforeProviderCall: async () => {
         ctrl.signal.throwIfAborted();
