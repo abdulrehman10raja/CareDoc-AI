@@ -124,9 +124,25 @@ function readSelectedClaims(result: z.infer<typeof selections>, slots: Slot[]): 
   }));
 }
 
+// Row and field are already on the slot. Keep full sources for local checks.
+function promptSlots(slots: Slot[]) {
+  return slots.map(({ sources, ...slot }) => ({
+    ...slot,
+    sources: sources.map(({ id, quote, ambiguous, ambiguityReason, section }) => ({
+      id, quote,
+      ...("section" in slot ? { section } : {}),
+      ...(ambiguous ? { ambiguous, ambiguityReason } : {}),
+    })),
+  }));
+}
+
+function responseTokens(slots: Slot[]) {
+  return Math.min(16384, 512 + slots.length * 42);
+}
+
 export async function extract(provider: StructuredProvider, items: Evidence[]): Promise<Candidate> {
   const slots = sourceSlots(items);
-  const result = await provider.generate(selections, specialistPrompt, { slots }, 24576);
+  const result = await provider.generate(selections, specialistPrompt, { slots: promptSlots(slots) }, responseTokens(slots));
   return { claims: readSelectedClaims(result, slots), corrected: false };
 }
 
@@ -137,8 +153,8 @@ export async function verify(provider: StructuredProvider, candidate: unknown, i
   const byId = new Set(slots.map((slot) => slot.id));
   const proposed = groupBySlot(parsed.data.claims);
   const review = await provider.generate(verdicts, verifierPrompt, {
-    slots, proposals: parsed.data.claims,
-  }, 16384);
+    slots: promptSlots(slots), proposals: parsed.data.claims,
+  }, responseTokens(slots));
   const reviewed = groupBySlot(review.claims);
   const issues: Issue[] = [];
   const summary: Summary = {
@@ -207,10 +223,10 @@ export async function correct(
   const retained = parsed.data.claims.filter((proposal) => !flagged.has(proposal.slot));
   if (!targets.length) return { claims: retained, corrected: false };
   const repairs = await provider.generate(selections, correctionPrompt, {
-    slots: targets,
+    slots: promptSlots(targets),
     issues: problems.data,
     proposals: parsed.data.claims.filter((proposal) => flagged.has(proposal.slot)),
-  }, 24576);
+  }, responseTokens(targets));
   const targetsById = new Map(targets.map((slot) => [slot.id, slot]));
   const originals = groupBySlot(parsed.data.claims);
   const proposed = groupBySlot(readSelectedClaims(repairs, targets));

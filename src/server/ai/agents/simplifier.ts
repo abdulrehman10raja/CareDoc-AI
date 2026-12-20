@@ -41,11 +41,11 @@ export async function simplify(provider: StructuredProvider, verified: Summary):
   if (!prose.length) return result;
   try {
     const output = await provider.generate(simplified, simplifierPrompt, {
-      claims: prose.map(({ id, value }) => ({ id, value })),
+      claims: prose.map(({ value }, index) => ({ id: String(index), value })),
       glossary,
-    }, 16384);
-    for (const claim of prose) {
-      const entries = output.claims.filter((item) => item.id === claim.id);
+    }, Math.min(16384, 512 + prose.reduce((n, claim) => n + claim.value.length + 16, 0)));
+    for (const [index, claim] of prose.entries()) {
+      const entries = output.claims.filter((item) => item.id === String(index));
       const suggestion = entries.length === 1 ? entries[0].text : claim.value;
       claim.simplified = equivalent(claim.value, suggestion) ? suggestion : claim.value;
     }
