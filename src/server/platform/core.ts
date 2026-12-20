@@ -6,6 +6,8 @@ import { UploadFields, type ApiError, type Result } from "../../contracts";
 const statuses = {
   INVALID_INPUT: 400,
   AUTH_REJECTED: 401,
+  EMAIL_UNCONFIRMED: 403,
+  WEAK_PASSWORD: 422,
   AUTH_UNAVAILABLE: 503,
   NOT_PDF: 400,
   CORRUPT_PDF: 400,

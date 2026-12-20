@@ -3,7 +3,7 @@ import { GET, POST } from "../../src/app/api/auth/[action]/route";
 
 const stubs = vi.hoisted(() => ({
   auth: {
-    signInWithPassword: vi.fn(), signUp: vi.fn(), resetPasswordForEmail: vi.fn(),
+    signInWithPassword: vi.fn(), signUp: vi.fn(), resend: vi.fn(), resetPasswordForEmail: vi.fn(),
     getUser: vi.fn(), updateUser: vi.fn(), signOut: vi.fn(),
   },
   jar: { get: vi.fn(), delete: vi.fn(), getAll: vi.fn(), set: vi.fn() },
@@ -44,6 +44,19 @@ describe("Supabase Auth routes with an isolated provider double", () => {
     expect(stubs.auth.signUp).toHaveBeenCalledWith({ ...credentials, options: { emailRedirectTo: origin + "/auth/confirm" } });
     stubs.auth.signInWithPassword.mockResolvedValue({ data: { session: {} }, error: null });
     expect((await send("sign-in", credentials)).status).toBe(200);
+  });
+
+  it("separates pending confirmation from bad credentials and resends only to the approved callback", async () => {
+    stubs.auth.signInWithPassword.mockResolvedValue({ error: { code: "email_not_confirmed", status: 400 } });
+    expect(await (await send("sign-in", credentials)).json()).toMatchObject({ error: { code: "EMAIL_UNCONFIRMED" } });
+    const input = { email: credentials.email };
+    expect((await send("resend", input, "https://other.example")).status).toBe(400);
+    expect((await send("resend", credentials)).status).toBe(400);
+    expect(stubs.auth.resend).not.toHaveBeenCalled();
+    stubs.auth.resend.mockResolvedValueOnce({ error: null }).mockResolvedValueOnce({ error: { status: 429 } });
+    expect((await send("resend", input)).status).toBe(200);
+    expect(stubs.auth.resend).toHaveBeenCalledWith({ ...input, type: "signup", options: { emailRedirectTo: origin + "/auth/confirm" } });
+    expect((await send("resend", input)).status).toBe(429);
   });
 
   it("sanitizes a rejected sign-in and rejects cross-origin auth mutations", async () => {
