@@ -98,6 +98,22 @@ test("config rejects missing and excessive limits", () => {
   expect(() => config({ NODE_ENV: "test" })).toThrow();
   expect(() => config({ ...env, MAX_DAILY_AI_CALLS: "61" })).toThrow();
 });
+test("recording budget applies only to the configured UTC date and expires without redeploy", () => {
+  vi.useFakeTimers();
+  try {
+    const recording = { ...env, AI_RECORDING_DAY_UTC: "2026-12-20" };
+    vi.setSystemTime(new Date("2026-12-19T23:59:59.999Z"));
+    expect(config(recording).MAX_DAILY_AI_CALLS).toBe(60);
+    vi.setSystemTime(new Date("2026-12-20T00:00:00Z"));
+    expect(config(recording).MAX_DAILY_AI_CALLS).toBe(100);
+    expect(config({ ...env, AI_RECORDING_DAY_UTC: "*" }).MAX_DAILY_AI_CALLS).toBe(60);
+    expect(config(env).MAX_DAILY_AI_CALLS).toBe(60);
+    vi.setSystemTime(new Date("2026-12-21T00:00:00Z"));
+    expect(config(recording).MAX_DAILY_AI_CALLS).toBe(60);
+    expect(config({ ...recording, MAX_DAILY_AI_CALLS: "35" }).MAX_DAILY_AI_CALLS).toBe(35);
+  } finally { vi.useRealTimers(); }
+});
+
 test("the shared quota reports the UTC rollover and provider rate limits stay separate", () => {
   vi.useFakeTimers();
   try {
