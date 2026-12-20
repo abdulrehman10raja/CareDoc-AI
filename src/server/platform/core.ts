@@ -97,6 +97,11 @@ export function config(env: NodeJS.ProcessEnv) {
     })
     .safeParse(env);
   requireThat(parsed.success && providerConfig.safeParse(env).success, "CONFIG_MISSING");
+  // A recording day uses the same UTC boundary and shared DB counter as
+  // ordinary traffic. Missing, malformed and expired dates leave the cap alone.
+  if (env.AI_RECORDING_DAY_UTC === new Date().toISOString().slice(0, 10)) {
+    return { ...parsed.data, MAX_DAILY_AI_CALLS: 100 };
+  }
   return parsed.data;
 }
 export function checkOrigin(r: Request) {
